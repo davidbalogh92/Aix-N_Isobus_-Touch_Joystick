@@ -15,7 +15,7 @@ Pin kiosztások forrása: lcdwiki.com (3.5inch / 2.8inch ESP32-32E Display).
 | Hangszóró engedélyezés / jel | 4 (LOW = be) / 26 |
 | BOOT gomb | 0 |
 | I2C csatlakozó (1,25 mm 4P) | SCL = IO25, SDA = IO32 |
-| Expand bemenetek (1,25 mm 2P) | IO35, IO39 (csak bemenet) |
+| Expand bemenetek (1,25 mm **2P**) | IO35, IO39 (csak bemenet) — **táp és GND nincs rajta** |
 | SD kártya | 5, 18, 19, 23 (nem használjuk) |
 | Fényérzékelő (R21, SMD fotoellenállás) | **IO34** (a felhasználó lapján kimérve; a gyártói leírás akku ADC-nek írja). Szobafényben 0, csak erős sötétben ad jelet (akár maxig) → gyakorlatilag éjjel/nappal váltó. A firmware betanításkor méri ki |
 
@@ -25,11 +25,12 @@ Pin kiosztások forrása: lcdwiki.com (3.5inch / 2.8inch ESP32-32E Display).
 |---|---|---|
 | TX | I2C csatlakozó **SCL** | **25** |
 | RX | Expand **IO35** | **35** |
-| 3.3V | I2C csatlakozó 3,3 V lába | – |
-| GND | I2C csatlakozó GND | – |
+| 3.3V | I2C csatlakozó 3,3 V lába (**a lap feliratán ellenőrizni!** A gyártói leírás nem adja meg) | – |
+| GND | I2C csatlakozó GND (felirat szerint) | – |
 
 - Egyenes bekötés: modul TX → IO25, modul RX → IO35.
-- Az I2C csatlakozón a 3,3 V és a GND is ki van vezetve (4P: táp, GND, SCL, SDA). A pontos sorrendet a lap feliratáról olvasd le, ne a kábelszínekből.
+- Az I2C csatlakozó 4P; a gyártói leírás csak az SDA (IO32) és SCL (IO25) lábat adja meg, a 3,3 V / GND-t a lap feliratán kell ellenőrizni. A sorrendet a feliratról olvasd le, ne a kábelszínekből.
+- **A CAN modult (SN65HVD230) csak 3,3 V-ról szabad táplálni.** 5 V-ról az RX kimenete 5 V-os jelet adna az IO35-re, ami az ESP32-t károsíthatja. Az UART csatlakozót (rajta 5 V / VIN lehet) ne használd a modulhoz.
 - Szabadon marad: IO32 (I2C SDA) és IO39 (Expand). Ezek jók lesznek később módváltó kapcsolónak / keretfelismerő Hall-szenzornak (az IO39 csak bemenet).
 
 ## 2.8" ESP32-32E (E32R28T) – másodlagos
