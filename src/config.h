@@ -9,7 +9,7 @@
 // =============================================================
 
 #define FW_NAME     "AUX-N Touch Joystick"
-#define FW_VERSION  "0.7.3"
+#define FW_VERSION  "0.7.4"
 #define FW_CREDIT   "Készítette: Balogh Dávid & Claude"
 
 #if !defined(BOARD_E32R35T) && !defined(BOARD_E32R28T) && !defined(BOARD_ESP32_3248S035)

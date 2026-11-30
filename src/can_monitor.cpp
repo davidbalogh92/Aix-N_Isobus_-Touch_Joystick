@@ -11,7 +11,9 @@ static uint32_t s_lastVtMs     = 0;
 static uint32_t s_nodeMask[8]  = {0};   // 256 bites címtérkép
 static uint32_t s_nodeWinStart = 0;
 
-static const uint32_t PGN_VT_STATUS = 0xFE6E;
+// VT Status: a VT->ECU üzenet (PGN 0xE600), 0xFE funkciókóddal (1. bájt), a VT 1 mp-enként küldi
+static const uint32_t PGN_VT_TO_ECU = 0xE600;
+static const uint8_t  VT_FUNC_STATUS = 0xFE;
 static CanRxHook s_hook = nullptr;
 
 void canSetRxHook(CanRxHook h) { s_hook = h; }
@@ -74,7 +76,7 @@ void canLoop() {
       uint8_t pf  = (id >> 16) & 0xFF;
       uint32_t pgn = (pf >= 240) ? ((id >> 8) & 0x3FFFF) : ((id >> 8) & 0x3FF00);
       s_nodeMask[sa >> 5] |= (1UL << (sa & 31));
-      if (pgn == PGN_VT_STATUS) {
+      if (pgn == PGN_VT_TO_ECU && m.data_length_code >= 1 && m.data[0] == VT_FUNC_STATUS) {
         s_lastVtMs = now;
         s_st.vtAddr = sa;
       }

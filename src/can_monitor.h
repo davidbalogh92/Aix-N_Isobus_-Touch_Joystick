@@ -16,7 +16,7 @@ struct CanStats {
   CanState state      = CanState::DriverFail;
   uint32_t fps        = 0;     // frame / másodperc
   uint8_t  nodes      = 0;     // különböző forráscímek száma (utolsó ~2 mp)
-  bool     vtSeen     = false; // VT Status (PGN 0xFE6E) az utolsó 3 mp-ben
+  bool     vtSeen     = false; // VT Status (PGN 0xE600, 1. bájt 0xFE) az utolsó 3 mp-ben
   uint8_t  vtAddr     = 0xFF;
   uint32_t txErr      = 0;
   uint32_t rxErr      = 0;
