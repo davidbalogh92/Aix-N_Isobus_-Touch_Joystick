@@ -32,8 +32,8 @@ jobs:
       - name: Install PlatformIO + esptool
         run: pip install platformio "esptool<5"
 
-      - name: Build (E32R35T 3.5" + E32R28T 2.8")
-        run: pio run -e e32r35t -e e32r28t
+      - name: Build (ESP32-3248S035 + E32R35T + E32R28T)
+        run: pio run -e esp32_3248s035 -e e32r35t -e e32r28t
 
       - name: Merged .bin (Espressif web flasher, 0x0 cím)
         run: |
@@ -41,7 +41,7 @@ jobs:
           VER=$(grep -oP 'FW_VERSION\s+"\K[^"]+' src/config.h)
           BOOTAPP=$(find ~/.platformio/packages/framework-arduinoespressif32 -name boot_app0.bin | head -1)
           mkdir -p dist
-          for ENV in e32r35t e32r28t; do
+          for ENV in esp32_3248s035 e32r35t e32r28t; do
             B=.pio/build/$ENV
             NAME=AuxN_TouchJoy_${ENV^^}_v${VER}
             python -m esptool --chip esp32 merge_bin -o dist/${NAME}_FULL_0x0.bin \

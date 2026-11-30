@@ -22,8 +22,10 @@ void fbBegin() {
   pinMode(PIN_LED_B, OUTPUT);
   fbLedRaw(false, false, false);
 
+#if PIN_SPK_EN >= 0
   pinMode(PIN_SPK_EN, OUTPUT);
   digitalWrite(PIN_SPK_EN, HIGH);   // erősítő ki, amíg nem kell (zajmentes)
+#endif
   ledcSetup(BEEP_CH, 2000, 8);
   ledcAttachPin(PIN_SPK, BEEP_CH);
   ledcWrite(BEEP_CH, 0);
@@ -34,7 +36,9 @@ void fbKeyActive(bool active) { s_keyActive = active; }
 
 void fbBeep(uint16_t freq, uint16_t ms) {
   if (!g_set.beep) return;
+#if PIN_SPK_EN >= 0
   digitalWrite(PIN_SPK_EN, LOW);
+#endif
   ledcWriteTone(BEEP_CH, freq);
   s_beepEnd = millis() + ms;
   s_beeping = true;
@@ -46,7 +50,9 @@ void fbLoop() {
   if (s_beeping && (int32_t)(now - s_beepEnd) >= 0) {
     ledcWriteTone(BEEP_CH, 0);
     ledcWrite(BEEP_CH, 0);
+#if PIN_SPK_EN >= 0
     digitalWrite(PIN_SPK_EN, HIGH);
+#endif
     s_beeping = false;
   }
 

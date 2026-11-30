@@ -9,7 +9,7 @@
 #include "config.h"
 
 class LGFX : public lgfx::LGFX_Device {
-#if defined(BOARD_E32R35T)
+#if defined(PANEL_ST7796)
   lgfx::Panel_ST7796  _p1;
 #else
   lgfx::Panel_ILI9341 _p1;
@@ -95,7 +95,7 @@ class LGFX : public lgfx::LGFX_Device {
 
   // init() előtt kell hívni! (3.5"-on az alt kapcsoló hatástalan: mindig ST7796)
   void selectPanel(bool alt, bool invert, bool bgr) {
-#if defined(BOARD_E32R35T)
+#if defined(PANEL_ST7796)
     (void)alt;
     cfgPanel(_p1, invert, bgr);
     setPanel(&_p1);

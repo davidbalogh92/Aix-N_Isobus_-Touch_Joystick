@@ -53,7 +53,7 @@ static LGFX lcd;
 static inline int16_t SW() { return (int16_t)lcd.width(); }
 static inline int16_t SH() { return (int16_t)lcd.height(); }
 
-#if defined(BOARD_E32R35T)
+#if defined(PANEL_ST7796)
 static const bool PANEL_SELECTABLE = false;
 #else
 static const bool PANEL_SELECTABLE = true;
@@ -423,7 +423,7 @@ static void settingLabel(SetId id, char* buf, size_t n) {
     case S_LANG:    snprintf(buf, n, "%s", tr("Language: English", "Nyelv: Magyar")); break;
     case S_INV:     snprintf(buf, n, "Invert: %s", g_set.invert ? tr("On", "Be") : tr("Off", "Ki")); break;
     case S_BGR:     snprintf(buf, n, "%s %s", tr("Colors:", "Szín:"), g_set.bgr ? "BGR" : "RGB"); break;
-#if defined(BOARD_E32R35T)
+#if defined(PANEL_ST7796)
     case S_PANEL:   snprintf(buf, n, "Panel: ST7796"); break;
 #else
     case S_PANEL:   snprintf(buf, n, "Panel: %s", g_set.panelSt7789 ? "ST7789" : "ILI9341"); break;
@@ -549,7 +549,7 @@ static void splash() {
   useFont(font_hu13);
   lcd.setTextColor(RGB565(90, 95, 105), C_BG);
   lcd.setTextDatum(lgfx::textdatum::top_left);
-#if defined(BOARD_E32R35T)
+#if defined(PANEL_ST7796)
   lcd.drawString(tr("Touch 1 s: calibrate", "Érintés 1 mp: kalibrálás"), 4, 3);
 #else
   lcd.drawString(tr("Touch 1 s: calibrate  BOOT 2 s: panel", "Érintés 1 mp: kalibr.  BOOT 2 mp: panel"), 4, 3);
@@ -1029,7 +1029,7 @@ static void settingAction(uint8_t i) {
       showRestart();
       return;
     case S_PANEL:
-#if defined(BOARD_E32R35T)
+#if defined(PANEL_ST7796)
       return;                 // 3.5"-on csak ST7796 van
 #else
       g_set.panelSt7789 = !g_set.panelSt7789;

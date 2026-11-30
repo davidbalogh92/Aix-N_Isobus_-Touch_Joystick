@@ -9,7 +9,8 @@
 - A „Készítette: Balogh Dávid & Claude” felirat maradjon a nyitóképen és a beállítások oldalon.
 
 ## Hardver
-- Fő cél: 3.5" ESP32-32E (E32R35T, ST7796, touch közös SPI), CAN: SN65HVD230, TX=IO25, RX=IO35.
+- **A felhasználó lapja: Sunton ESP32-3248S035** (felirat „ESP32-035”, env `esp32_3248s035`, ez az alapértelmezett): ST7796, touch közös SPI, RGB LED 4/16/17, CAN: SN65HVD230, **TX=IO22, RX=IO35**, táp CN1 3.3V. A P1 (+5V/TX/RX/GND) a soros port, CAN-hoz tilos.
+- Másik 3.5" változat: ESP32-32E (lcdwiki E32R35T), CAN TX=IO25, RX=IO35.
 - Másodlagos: 2.8" ESP32-32E (E32R28T), CAN TX=IO27, RX=IO35. Lapválasztás: platformio env (BOARD_E32R35T / BOARD_E32R28T). Részletek: docs/HARDVER.md.
 - Később: Waveshare ESP32-S3-Touch-LCD-4 (lásd docs/TERV.md).
 

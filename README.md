@@ -5,7 +5,7 @@ A kijelző a „gombsor”: 3, 6 vagy 8 gombos elrendezés, fölé cserélhető,
 
 *Készítette: Balogh Dávid & Claude*
 
-## Állapot: 0.7.2
+## Állapot: 0.7.3
 
 - **AUX-N mód** (alap): még nem jelentkezik be a terminálra, és nem küld semmit (hardver ébresztés, 1. fázis).
 - **Müller (ME) mód** (Beállítások → Mód): a gyári Müller permetező joystick AUX-O üzeneteit küldi, közvetlenül a Müller Jobcomputernek. JB3 stílus (sötét gombok, zöld nyilak), 3 színes fül (TRAIL piros / SPRAY sárga / BOOM zöld) + 8 gomb a joystick formájában. Szabad kiosztás: 3 fül × 8 hely, bármelyik helyre bármelyik Müller funkció (vagy üres); a fülnevek listából választhatók (TRAIL, SPRAY, BOOM, 1, 2, 3, MAIN, EXTRA). Alap: a gyári Müller kiosztás. Az üres fül eltűnik. Nyelv: English / Magyar. Terv: [docs/TERV_muller_mod.md](docs/TERV_muller_mod.md)
@@ -27,10 +27,11 @@ Közös alapok:
 
 | Lap | Kijelző | .bin |
 |---|---|---|
-| **3.5" ESP32-32E (E32R35T)**, fő cél | 320×480, ST7796U, XPT2046 rezisztív | `AuxN_TouchJoy_E32R35T_...` |
+| **3.5" Sunton ESP32-3248S035** („ESP32-035” felirat), a fő lap | 320×480, ST7796, XPT2046 rezisztív | `AuxN_TouchJoy_ESP32_3248S035_...` |
+| 3.5" ESP32-32E (lcdwiki E32R35T) | 320×480, ST7796U, XPT2046 rezisztív | `AuxN_TouchJoy_E32R35T_...` |
 | 2.8" ESP32-32E (E32R28T) | 240×320, ILI9341V / ST7789, XPT2046 | `AuxN_TouchJoy_E32R28T_...` |
 
-CAN: SN65HVD230 modul. 3.5"-on TX = IO25, RX = IO35; 2.8"-on TX = IO27, RX = IO35.
+CAN: SN65HVD230 modul. ESP32-3248S035: TX = IO22, RX = IO35 (táp: CN1 3.3V); E32R35T: TX = IO25, RX = IO35; 2.8": TX = IO27, RX = IO35.
 
 Bekötés: [docs/HARDVER.md](docs/HARDVER.md)
 

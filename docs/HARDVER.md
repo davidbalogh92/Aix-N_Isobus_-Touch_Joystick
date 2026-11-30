@@ -1,9 +1,39 @@
 # Hardver
 
-Fő cél: **3.5" ESP32-32E (E32R35T)**. A 2.8"-os (E32R28T) is támogatott, külön .bin-nel.
+**A felhasználó lapja: Sunton „CYD” ESP32-3248S035** (hátoldalon „ESP32-035” felirat, 3.5", ST7796, rezisztív touch).
+Kívülről szinte azonos a lcdwiki E32R35T-vel, de a csatlakozói mások! Az E32R35T és a 2.8" E32R28T továbbra is támogatott, külön .bin-nel.
+
+## 3.5" Sunton ESP32-3248S035 („ESP32-035”) – a felhasználó lapja
+
+Csatlakozók (a lap felirata szerint):
+
+| Csatlakozó | Lábak |
+|---|---|
+| P1 (1,25 mm 4P) | +5V, TX (IO1), RX (IO3), GND — soros port + 5 V tápbemenet. **A CAN modulhoz NEM használjuk!** |
+| P3 (1,25 mm 4P) | GND, IO35, IO22, IO21 |
+| CN1 (1,25 mm 4P) | GND, IO22, IO21, 3.3V |
+
+| Funkció | ESP32 láb |
+|---|---|
+| LCD (ST7796) SCK / MOSI / MISO / DC / CS / háttérfény | 14 / 13 / 12 / 2 / 15 / 27 |
+| Touch (XPT2046) CS / IRQ (közös SPI) | 33 / 36 |
+| RGB LED R / G / B | 4 / 16 / 17 (LOW = világít) |
+| Hangszóró | 26 |
+| Fényérzékelő (LDR) | 34 |
+
+### CAN modul bekötése (ESP32-3248S035)
+
+| SN65HVD230 modul | Csatlakozó | ESP32 láb |
+|---|---|---|
+| TX | P3 vagy CN1: IO22 | 22 |
+| RX | P3: IO35 | 35 (csak bemenet) |
+| 3.3V | CN1: 3.3V | – |
+| GND | P3 vagy CN1: GND | – |
+
+Szabadon marad: IO21 (P3/CN1) — később rezgőmotor vagy keretfelismerés.
 Pin kiosztások forrása: lcdwiki.com (3.5inch / 2.8inch ESP32-32E Display).
 
-## 3.5" ESP32-32E (E32R35T) – fő cél
+## 3.5" ESP32-32E (E32R35T, lcdwiki) – másik lapváltozat
 
 | Funkció | ESP32 láb |
 |---|---|
