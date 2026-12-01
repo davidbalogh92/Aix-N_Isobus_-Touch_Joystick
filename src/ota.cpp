@@ -126,7 +126,7 @@ static void onWifiEvent(arduino_event_id_t ev, arduino_event_info_t info) {
 }
 
 // Hálózat beállítása (hibakereséshez a képernyőről váltható, újraégetés nélkül):
-//  0 = WPA2 (Arduino alap), 1 = WPA/WPA2 kompatibilis (PMF tiltva, TKIP+CCMP), 2 = nyílt
+//  0 = WPA2 (Arduino alap), 1 = WPA/WPA2 kompatibilis (TKIP+CCMP), 2 = nyílt
 static const wifi_power_t kPower[3] = {WIFI_POWER_5dBm, WIFI_POWER_11dBm, WIFI_POWER_19_5dBm};
 static bool applyNet() {
   const bool open = s_st.netMode == 2;
@@ -138,8 +138,6 @@ static bool applyNet() {
     if (esp_wifi_get_config(WIFI_IF_AP, &c) == ESP_OK) {
       c.ap.authmode = WIFI_AUTH_WPA_WPA2_PSK;
       c.ap.pairwise_cipher = WIFI_CIPHER_TYPE_TKIP_CCMP;
-      c.ap.pmf_cfg.capable = false;
-      c.ap.pmf_cfg.required = false;
       ok = esp_wifi_set_config(WIFI_IF_AP, &c) == ESP_OK;
     }
   }

@@ -902,7 +902,7 @@ static void showOta() {
   // háttérvilágítás lejjebb: kevesebb áram a WiFi adás mellett (a tápfesz esés ellen)
   const uint8_t briWas = lcd.getBrightness();
   lcd.setBrightness(briWas > 70 ? 70 : briWas);
-  uint8_t netMode = 1, powerIdx = 1;   // WPA/WPA2 kompatibilis, 11 dBm
+  uint8_t netMode = 0, powerIdx = 1;   // WPA2, 11 dBm
   s_otaMarker = OTA_MARK;
   otaStart(netMode, powerIdx);
   const OtaStatus& st = otaStatus();
@@ -1023,7 +1023,10 @@ static void showOta() {
       }
     }
     // 10 perc tétlenség -> WiFi ki
-    if (st.state != OtaState::Receiving && now - st.lastActivityMs > 10UL * 60UL * 1000UL) {
+    // HIBA VOLT (v0.8.3-ig): a "now" a ciklus elején készült, az otaLoop() viszont csatlakozott telefonnál
+    // minden körben frissíti a lastActivityMs-t -> now - lastActivityMs negatív -> előjel nélkül óriási szám
+    // -> azonnali "10 perc tétlenség" kilépés, a WiFi leállt, a telefon "helytelen jelszót" írt.
+    if (st.state != OtaState::Receiving && (int32_t)(millis() - st.lastActivityMs) > (int32_t)(10UL * 60UL * 1000UL)) {
       Serial.println("[OTA] 10 perc tétlenség, WiFi ki");
       exitReq = true;
       snprintf(exitWhy, sizeof(exitWhy), "%s", tr("10 min idle", "10 perc tétlenség"));
