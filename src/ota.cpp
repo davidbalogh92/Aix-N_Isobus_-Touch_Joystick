@@ -171,6 +171,15 @@ void otaStart(bool open) {
                 WiFi.softAPIP().toString().c_str());
 }
 
+void otaSetOpen(bool open) {
+  if (!s_srv || s_st.state == OtaState::Receiving) return;
+  s_st.open = open;
+  snprintf(s_st.pass, sizeof(s_st.pass), "%s", open ? "" : OTA_PASS);
+  bool ok = WiFi.softAP(s_st.ssid, open ? nullptr : s_st.pass, 6, 0, 2);
+  WiFi.setTxPower(WIFI_POWER_5dBm);
+  Serial.printf("[OTA] hálózat: %s%s\n", open ? "nyílt" : "jelszavas", ok ? "" : "  (softAP HIBA)");
+}
+
 void otaStop() {
   if (!s_srv) return;
   if (s_st.state == OtaState::Receiving) Update.abort();

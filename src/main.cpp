@@ -104,6 +104,27 @@ static KeyRect s_pickBtn[2];           // Üres, Mégse
 static inline bool isMuller() { return g_set.mode == MODE_MULLER; }
 
 static esp_reset_reason_t s_resetReason = ESP_RST_UNKNOWN;   // az előző újraindulás oka
+// RTC memóriában túléli a nem-táp újraindulást: be van állítva, amíg a WiFi frissítés képernyő fut.
+// Ha induláskor be van állítva, a WiFi képernyő közben állt le a lap (összeomlás / tápesés / watchdog).
+static const uint32_t OTA_MARK = 0x0A7A5EED;
+RTC_NOINIT_ATTR static uint32_t s_otaMarker;
+static bool s_otaCrashed = false;
+
+static const char* resetReasonText(esp_reset_reason_t r) {
+  switch (r) {
+    case ESP_RST_POWERON:   return tr("power on", "bekapcsolás");
+    case ESP_RST_EXT:       return tr("reset pin", "reset láb");
+    case ESP_RST_SW:        return tr("software", "szoftveres");
+    case ESP_RST_PANIC:     return tr("CRASH (panic)", "ÖSSZEOMLÁS (panic)");
+    case ESP_RST_INT_WDT:   return tr("watchdog (int)", "watchdog (megszakítás)");
+    case ESP_RST_TASK_WDT:  return tr("watchdog (task)", "watchdog (taszk)");
+    case ESP_RST_WDT:       return "watchdog";
+    case ESP_RST_DEEPSLEEP: return "deep sleep";
+    case ESP_RST_BROWNOUT:  return tr("POWER DIP (brownout)", "TÁPFESZ. ESÉS (brownout)");
+    case ESP_RST_SDIO:      return "SDIO";
+    default:                return "?";
+  }
+}
 static TouchFilter s_touch({TOUCH_PRESS_STABLE_MS, TOUCH_RELEASE_MS,
                             TOUCH_STABLE_RADIUS, TOUCH_JUMP_RADIUS});
 
@@ -882,6 +903,7 @@ static void showOta() {
   const uint8_t briWas = lcd.getBrightness();
   lcd.setBrightness(briWas > 70 ? 70 : briWas);
   bool openNet = false;
+  s_otaMarker = OTA_MARK;
   otaStart(openNet);
   const OtaStatus& st = otaStatus();
 
@@ -923,14 +945,14 @@ static void showOta() {
       lcd.setTextColor(i == 2 ? C_KEY_ON : C_TEXT, C_BG);
       lcd.drawString(l[i], 10, STATUS_H + 20 + i * 26);
     }
-    if (s_resetReason == ESP_RST_BROWNOUT) {
-      // az előző újraindulást tápfeszültség-esés okozta (tipikusan WiFi csatlakozáskor)
+    {
+      // az előző indulás oka (ha a WiFi képernyő közben állt le a lap, piros)
+      char rr[64];
+      snprintf(rr, sizeof(rr), "%s %s", tr("Last start:", "Előző indulás:"), resetReasonText(s_resetReason));
       const int16_t wy = STATUS_H + 20 + 3 * 26, ww = port ? SW() - 20 : SW() - qrSize - 30;
-      drawFit(tr("Last restart: power dip (brownout)!", "Előző újraindulás: tápfesz. esés!"),
-              10 + ww / 2, wy, ww, C_WARN, C_BG);
+      drawFit(rr, 10 + ww / 2, wy, ww, s_otaCrashed ? C_ERR : C_DIM, C_BG);
     }
     if (!port) {
-      if (s_resetReason != ESP_RST_BROWNOUT)
       drawCentered(tr("Upload the _APP_OTA.bin", "Az _APP_OTA.bin-t töltsd fel"), (SW() - qrSize) / 2, STATUS_H + 110,
                    font_hu13, C_DIM, C_BG);
     } else {
@@ -985,8 +1007,7 @@ static void showOta() {
         } else {
           // jelszavas <-> nyílt hálózat váltás (a telefonon a régi hálózatot "elfelejteni" érdemes)
           openNet = !openNet;
-          otaStop();
-          otaStart(openNet);
+          otaSetOpen(openNet);
           drawAll();
           lastState = OtaState::Off;
         }
@@ -1047,10 +1068,14 @@ static void showOta() {
   {
     char m[64];
     snprintf(m, sizeof(m), "%s: %s", tr("WiFi off", "WiFi ki"), exitWhy);
-    lcd.fillRect(0, SH() / 2 - 20, SW(), 40, C_BAR);
-    drawFit(m, SW() / 2, SH() / 2, SW() - 10, C_WARN, C_BAR);
-    delay(1500);
+    lcd.fillRect(0, SH() / 2 - 30, SW(), 60, C_BAR);
+    drawFit(m, SW() / 2, SH() / 2 - 10, SW() - 10, C_WARN, C_BAR);
+    drawCentered(tr("Touch: continue", "Érintés: tovább"), SW() / 2, SH() / 2 + 16, font_hu13, C_DIM, C_BAR);
+    while (lcd.getTouch(&tx, &ty)) delay(10);
+    uint32_t t0 = millis();
+    while (millis() - t0 < 15000 && !lcd.getTouch(&tx, &ty)) { canLoop(); auxnUpdate(); delay(10); }
   }
+  s_otaMarker = 0;
   lcd.setBrightness(briWas);
   while (lcd.getTouch(&tx, &ty) || digitalRead(PIN_BOOT) == LOW) delay(10);
   if (mullerWas) applyMode();
@@ -1364,8 +1389,10 @@ void setup() {
   Serial.println("Lap: " BOARD_NAME);
 
   s_resetReason = esp_reset_reason();
-  Serial.printf("[RST] újraindulás oka: %d%s\n", (int)s_resetReason,
-                s_resetReason == ESP_RST_BROWNOUT ? " (BROWNOUT - tápfeszültség esés!)" : "");
+  s_otaCrashed = (s_otaMarker == OTA_MARK) && s_resetReason != ESP_RST_POWERON;
+  s_otaMarker = 0;
+  Serial.printf("[RST] újraindulás oka: %d (%s)%s\n", (int)s_resetReason, resetReasonText(s_resetReason),
+                s_otaCrashed ? "  -> A WIFI FRISSÍTÉS KÉPERNYŐ KÖZBEN ÁLLT LE!" : "");
   pinMode(PIN_BOOT, INPUT_PULLUP);
   settingsLoad();
   Serial.printf("[SET] panel=%s invert=%d bgr=%d layout=%u cal=%d mód=%s nyelv=%s\n",
@@ -1391,6 +1418,20 @@ void setup() {
   s_muller.send = [](uint32_t id, const uint8_t* d, uint8_t len) { return canSend(id, d, len); };
   applyMode();
   if (!isMuller()) auxnBegin();          // AUX-N: címfoglalás, VT bejelentkezés, pool feltöltés
+  if (s_otaCrashed) {
+    // a WiFi frissítés közben állt le: az ok kiírása (érintésig, max. 20 mp)
+    lcd.fillScreen(C_BG);
+    drawCentered(tr("Restarted during WiFi update!", "Újraindult a WiFi frissítés közben!"), SW() / 2, SH() / 2 - 40,
+                 font_hu16, C_ERR, C_BG);
+    char m[64];
+    snprintf(m, sizeof(m), "%s %s", tr("Reason:", "Ok:"), resetReasonText(s_resetReason));
+    drawCentered(m, SW() / 2, SH() / 2, font_hu16, C_WARN, C_BG);
+    drawCentered(tr("Touch: continue", "Érintés: tovább"), SW() / 2, SH() / 2 + 40, font_hu13, C_DIM, C_BG);
+    int32_t tx, ty;
+    uint32_t t0 = millis();
+    while (millis() - t0 < 20000 && !lcd.getTouch(&tx, &ty)) { canLoop(); auxnUpdate(); delay(10); }
+    while (lcd.getTouch(&tx, &ty)) delay(10);
+  }
   enterScreen(Screen::Main);
 }
 

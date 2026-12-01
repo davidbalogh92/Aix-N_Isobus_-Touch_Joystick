@@ -22,5 +22,6 @@ struct OtaStatus {
 
 void otaStart(bool open = false);   // open: jelszó nélküli hálózat (ha a telefon nem fogadja el a jelszót)
 void otaStop();
+void otaSetOpen(bool open);     // jelszavas <-> nyílt hálózat, a webszerver fut tovább
 void otaLoop();                 // a Frissítés képernyő ciklusából
 const OtaStatus& otaStatus();
