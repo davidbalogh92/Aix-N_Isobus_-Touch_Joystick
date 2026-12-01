@@ -3,10 +3,14 @@
 #include <WebServer.h>
 #include <Update.h>
 #include "config.h"
+#include "soc/soc.h"
+#include "soc/rtc_cntl_reg.h"
 
 static WebServer* s_srv = nullptr;
 static OtaStatus  s_st;
 static bool       s_first = true;
+static uint32_t   s_brownoutReg = 0;
+static bool       s_brownoutOff = false;
 
 static const char OTA_PASS[] = "auxnjoy1";
 
@@ -133,7 +137,18 @@ void otaStart(bool open) {
   delay(50);
   static bool evReg = false;
   if (!evReg) { WiFi.onEvent(onWifiEvent); evReg = true; }
+  // A WiFi indulásakor / a telefon csatlakozásakor az adás áramcsúcsa a lap tápját (USB kábel, power bank,
+  // 3,3 V-os stabilizátor) beejtheti -> a brownout védelem újraindítja az ESP32-t, a telefon pedig
+  // "helytelen jelszót" mond. Ezért csak a Frissítés képernyő idejére kikapcsoljuk a brownout resetet
+  // (a feltöltött kép ellenőrzőösszeggel védett: hibás írásnál a régi firmware marad), és az adóteljesítményt
+  // már az AP elindulása előtt lecsökkentjük.
+  if (!s_brownoutOff) {
+    s_brownoutReg = READ_PERI_REG(RTC_CNTL_BROWN_OUT_REG);
+    WRITE_PERI_REG(RTC_CNTL_BROWN_OUT_REG, 0);
+    s_brownoutOff = true;
+  }
   WiFi.mode(WIFI_AP);
+  WiFi.setTxPower(WIFI_POWER_5dBm);
   delay(100);
   WiFi.setSleep(false);
   uint8_t mac[6];
@@ -143,7 +158,7 @@ void otaStart(bool open) {
   WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
   bool ok = WiFi.softAP(s_st.ssid, open ? nullptr : s_st.pass, 6, 0, 2);
   delay(100);
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+  WiFi.setTxPower(WIFI_POWER_5dBm);   // a telefon közel van, ennyi bőven elég
   if (!ok) fail("softAP start failed");
   s_srv = new WebServer(80);
   s_srv->on("/", HTTP_GET, handleRoot);
@@ -164,6 +179,11 @@ void otaStop() {
   s_srv = nullptr;
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_OFF);
+  if (s_brownoutOff) {
+    delay(50);
+    WRITE_PERI_REG(RTC_CNTL_BROWN_OUT_REG, s_brownoutReg);
+    s_brownoutOff = false;
+  }
   s_st.state = OtaState::Off;
   Serial.println("[OTA] WiFi KI");
 }

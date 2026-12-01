@@ -25,6 +25,7 @@
 #include "splash_art.h"
 #include "ota.h"
 #include "auxn.h"
+#include "esp_system.h"
 
 #define RGB565(r, g, b) (uint16_t)((((r) & 0xF8) << 8) | (((g) & 0xFC) << 3) | ((b) >> 3))
 
@@ -102,6 +103,7 @@ static KeyRect s_pickRects[12];
 static KeyRect s_pickBtn[2];           // Üres, Mégse
 static inline bool isMuller() { return g_set.mode == MODE_MULLER; }
 
+static esp_reset_reason_t s_resetReason = ESP_RST_UNKNOWN;   // az előző újraindulás oka
 static TouchFilter s_touch({TOUCH_PRESS_STABLE_MS, TOUCH_RELEASE_MS,
                             TOUCH_STABLE_RADIUS, TOUCH_JUMP_RADIUS});
 
@@ -876,6 +878,9 @@ static void showOta() {
   setActiveKey(-1);
   bool mullerWas = (s_muller.state() != MullerAuxOSender::State::Off);
   s_muller.stop(millis());              // frissítés alatt nincs Müller küldés
+  // háttérvilágítás lejjebb: kevesebb áram a WiFi adás mellett (a tápfesz esés ellen)
+  const uint8_t briWas = lcd.getBrightness();
+  lcd.setBrightness(briWas > 70 ? 70 : briWas);
   bool openNet = false;
   otaStart(openNet);
   const OtaStatus& st = otaStatus();
@@ -918,7 +923,14 @@ static void showOta() {
       lcd.setTextColor(i == 2 ? C_KEY_ON : C_TEXT, C_BG);
       lcd.drawString(l[i], 10, STATUS_H + 20 + i * 26);
     }
+    if (s_resetReason == ESP_RST_BROWNOUT) {
+      // az előző újraindulást tápfeszültség-esés okozta (tipikusan WiFi csatlakozáskor)
+      const int16_t wy = STATUS_H + 20 + 3 * 26, ww = port ? SW() - 20 : SW() - qrSize - 30;
+      drawFit(tr("Last restart: power dip (brownout)!", "Előző újraindulás: tápfesz. esés!"),
+              10 + ww / 2, wy, ww, C_WARN, C_BG);
+    }
     if (!port) {
+      if (s_resetReason != ESP_RST_BROWNOUT)
       drawCentered(tr("Upload the _APP_OTA.bin", "Az _APP_OTA.bin-t töltsd fel"), (SW() - qrSize) / 2, STATUS_H + 110,
                    font_hu13, C_DIM, C_BG);
     } else {
@@ -1009,6 +1021,7 @@ static void showOta() {
     delay(2);
   }
   otaStop();
+  lcd.setBrightness(briWas);
   while (lcd.getTouch(&tx, &ty) || digitalRead(PIN_BOOT) == LOW) delay(10);
   if (mullerWas) applyMode();
   delay(100);
@@ -1320,6 +1333,9 @@ void setup() {
   Serial.println(FW_CREDIT);
   Serial.println("Lap: " BOARD_NAME);
 
+  s_resetReason = esp_reset_reason();
+  Serial.printf("[RST] újraindulás oka: %d%s\n", (int)s_resetReason,
+                s_resetReason == ESP_RST_BROWNOUT ? " (BROWNOUT - tápfeszültség esés!)" : "");
   pinMode(PIN_BOOT, INPUT_PULLUP);
   settingsLoad();
   Serial.printf("[SET] panel=%s invert=%d bgr=%d layout=%u cal=%d mód=%s nyelv=%s\n",
