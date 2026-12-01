@@ -9,6 +9,7 @@
 //   void fillRect(int x, int y, int w, int h, uint16_t c);
 //   void ring(int x, int y, int r, float thick, uint16_t c);
 //   void text(const char* s, int cx, int cy, float u, uint16_t fg, uint16_t bg);  // középre; u<7 -> kisebb font
+//   void fillCircle(int x, int y, int r, uint16_t c);
 #include <math.h>
 #include <stdint.h>
 #include "muller_funcs.h"
@@ -261,6 +262,95 @@ inline void drawMullerIcon(G& g, MIcon ic, int cx, int cy, int s, const MIconCol
       }
       break;
     }
+    // ---- AUX-N funkció címkék (saját gépek: vetőgép, szóró, permetező) ----
+    case MIcon::Power:          // fő kapcsoló / vetés be-ki
+      powerSym(g, cx, cy + 0.6f * u, u * 1.35f, k.fg);
+      break;
+    case MIcon::Lamp: {         // munkalámpa: lámpatest balra, fénysugarak jobbra
+      g.fillRect((int)(cx - 4.4f * u), (int)(cy - 2.2f * u), (int)(1.2f * u), (int)(4.4f * u), k.fg);
+      g.fillTri((int)(cx - 3.4f * u), (int)(cy - 2.2f * u), (int)(cx - 0.6f * u), (int)(cy - 3.4f * u),
+                (int)(cx - 3.4f * u), (int)(cy + 2.2f * u), k.fg);
+      g.fillTri((int)(cx - 0.6f * u), (int)(cy - 3.4f * u), (int)(cx - 0.6f * u), (int)(cy + 3.4f * u),
+                (int)(cx - 3.4f * u), (int)(cy + 2.2f * u), k.fg);
+      for (int i = -2; i <= 2; i++) {
+        float a = i * 22.0f * DEG;
+        g.wideLine(cx + 0.6f * u + cosf(a) * 0.4f * u, cy + sinf(a) * 1.4f * u, cx + 0.6f * u + cosf(a) * 4.2f * u,
+                   cy + sinf(a) * 4.2f * u, 0.32f * u, k.arrow);
+      }
+      break;
+    }
+    case MIcon::Meter: {        // vetőmag adagoló: fogaskerék (bütykös henger) + hulló magok
+      float gy = cy - 1.2f * u;
+      g.ring((int)cx, (int)gy, (int)(2.4f * u), 0.45f * u, k.fg);
+      for (int i = 0; i < 8; i++) {
+        float a = i * 45.0f * DEG;
+        g.wideLine(cx + cosf(a) * 2.4f * u, gy + sinf(a) * 2.4f * u, cx + cosf(a) * 3.4f * u, gy + sinf(a) * 3.4f * u,
+                   0.45f * u, k.fg);
+      }
+      g.ring((int)cx, (int)gy, (int)(0.6f * u), 0.3f * u, k.fg);
+      g.fillTri((int)(cx - 0.6f * u), (int)(cy + 3.0f * u), (int)(cx + 0.6f * u), (int)(cy + 3.0f * u), (int)cx,
+                (int)(cy + 4.6f * u), k.arrow);
+      g.fillTri((int)(cx + 2.2f * u), (int)(cy + 2.6f * u), (int)(cx + 3.4f * u), (int)(cy + 2.6f * u),
+                (int)(cx + 2.8f * u), (int)(cy + 4.2f * u), k.arrow);
+      g.fillTri((int)(cx - 3.4f * u), (int)(cy + 2.6f * u), (int)(cx - 2.2f * u), (int)(cy + 2.6f * u),
+                (int)(cx - 2.8f * u), (int)(cy + 4.2f * u), k.arrow);
+      break;
+    }
+    case MIcon::Crank:          // leforgatás: henger + körbe forduló nyíl, alatta mérleg tál
+      g.ring((int)cx, (int)(cy - 0.8f * u), (int)(1.2f * u), 0.4f * u, k.fg);
+      curvedArrow(g, cx, cy - 0.8f * u, 3.4f * u, 200, 480, u * 0.9f, k.arrow);
+      g.wideLine(cx - 3.2f * u, cy + 4.2f * u, cx + 3.2f * u, cy + 4.2f * u, 0.4f * u, k.fg);
+      g.wideLine(cx - 3.2f * u, cy + 4.2f * u, cx - 2.2f * u, cy + 3.2f * u, 0.3f * u, k.fg);
+      g.wideLine(cx + 3.2f * u, cy + 4.2f * u, cx + 2.2f * u, cy + 3.2f * u, 0.3f * u, k.fg);
+      break;
+    case MIcon::Marker: {       // nyomjelző: kar + tárcsa a talajon, nyíl lefelé
+      g.wideLine(cx - 4.2f * u, cy - 3.6f * u, cx + 2.0f * u, cy + 1.4f * u, 0.45f * u, k.fg);
+      g.fillCircle((int)(cx + 2.4f * u), (int)(cy + 2.2f * u), (int)(1.5f * u), k.fg);
+      g.fillCircle((int)(cx + 2.4f * u), (int)(cy + 2.2f * u), (int)(0.6f * u), k.bg);
+      g.wideLine(cx - 4.6f * u, cy + 4.2f * u, cx + 4.6f * u, cy + 4.2f * u, 0.3f * u, k.fg);
+      arrow(g, cx - 2.4f * u, cy - 1.0f * u, cx - 2.4f * u, cy + 3.0f * u, u * 0.8f, k.arrow);
+      break;
+    }
+    case MIcon::FanRev: {       // ventilátor / hűtő visszafúvás: lapátkerék + ellentétes nyilak
+      for (int i = 0; i < 3; i++) {
+        float a = (i * 120.0f - 90.0f) * DEG, b = a + 50.0f * DEG;
+        g.fillTri((int)cx, (int)cy, (int)(cx + cosf(a) * 2.8f * u), (int)(cy + sinf(a) * 2.8f * u),
+                  (int)(cx + cosf(b) * 2.8f * u), (int)(cy + sinf(b) * 2.8f * u), k.fg);
+      }
+      g.fillCircle((int)cx, (int)cy, (int)(0.7f * u), k.bg);
+      curvedArrow(g, cx, cy, 4.2f * u, 200, 300, u * 0.8f, k.arrow);
+      curvedArrow(g, cx, cy, 4.2f * u, 120, 20, u * 0.8f, k.arrow);
+      break;
+    }
+    case MIcon::Ack:            // nyugtázás: pipa
+      g.wideLine(cx - 3.6f * u, cy + 0.2f * u, cx - 1.0f * u, cy + 3.0f * u, 0.7f * u, k.arrow);
+      g.wideLine(cx - 1.0f * u, cy + 3.0f * u, cx + 4.0f * u, cy - 3.2f * u, 0.7f * u, k.arrow);
+      break;
+    case MIcon::SecAuto:        // automata szakaszolás: két szakasz + AUTO
+      sections(g, cx, cy - 2.6f * u, u, k.fg);
+      autoTag(g, cx, cy + 1.4f * u, u, k);
+      break;
+    case MIcon::AutoManual:     // kézi / automata
+      autoTag(g, cx, cy - 1.8f * u, u, k);
+      g.text("MANU", (int)cx, (int)(cy + 2.4f * u), 5.0f, k.fg, k.bg);
+      break;
+    case MIcon::Spread:         // szórótányér + szórás ív
+      g.ring((int)cx, (int)(cy + 2.4f * u), (int)(1.4f * u), 0.4f * u, k.fg);
+      for (int i = -2; i <= 2; i++) {
+        float a = (270.0f + i * 30.0f) * DEG;
+        g.wideLine(cx + cosf(a) * 2.2f * u, cy + 2.4f * u + sinf(a) * 2.2f * u, cx + cosf(a) * 5.0f * u,
+                   cy + 2.4f * u + sinf(a) * 5.0f * u, 0.3f * u, k.arrow);
+      }
+      break;
+    case MIcon::Border:         // határszórás: szórás csak egy oldalra + határvonal
+      g.ring((int)(cx - 1.0f * u), (int)(cy + 2.4f * u), (int)(1.4f * u), 0.4f * u, k.fg);
+      for (int i = 0; i <= 2; i++) {
+        float a = (210.0f + i * 30.0f) * DEG;
+        g.wideLine(cx - 1.0f * u + cosf(a) * 2.2f * u, cy + 2.4f * u + sinf(a) * 2.2f * u,
+                   cx - 1.0f * u + cosf(a) * 4.6f * u, cy + 2.4f * u + sinf(a) * 4.6f * u, 0.3f * u, k.arrow);
+      }
+      g.wideLine(cx + 3.6f * u, cy - 4.6f * u, cx + 3.6f * u, cy + 4.6f * u, 0.4f * u, k.fg);
+      break;
     case MIcon::AxleLock: {     // lakat + kerékpár
       g.fillRect((int)(cx - 2.2f * u), (int)(cy - 1.0f * u), (int)(4.4f * u), (int)(3.2f * u), k.fg);
       g.fillRect((int)(cx - 0.35f * u), (int)(cy + 0.0f * u), (int)(0.7f * u), (int)(1.2f * u), k.bg);

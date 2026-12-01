@@ -26,9 +26,21 @@ struct AuxnStatus {
   uint8_t  vtVer    = 0;      // VT verzió (3, 4, 5, 6), 0 = ismeretlen
 };
 
+// Funkció címke a géptől (aux_label_protocol.h, PGN 0xFFA5): mi van az adott gombon
+struct AuxnLabel {
+  bool     valid  = false;
+  uint16_t cat    = 0;      // AUXL_CAT_* (ikon + név: aux_catalog.h)
+  uint8_t  flags  = 0;      // AUXL_FLAG_*
+  uint8_t  state  = 0xFF;   // AUXL_STATE_* (kapcsolónál be/ki)
+  uint8_t  src    = 0xFE;   // a küldő gép címe
+  uint32_t lastMs = 0;
+};
+
 void auxnBegin();                                              // csak AUX-N módban hívd (setup)
 void auxnHandleFrame(uint32_t id, const uint8_t* d, uint8_t len); // a can_monitor RX hookjából
 void auxnUpdate();                                             // minden ciklusban (minden képernyőn!)
 void auxnSetKey(int8_t k);                                     // aktív gomb: 0..7, -1 = mind felengedve
 const AuxnStatus& auxnStatus();
+const AuxnLabel& auxnLabel(uint8_t i);                         // B1 = 0
+uint32_t auxnLabelsVersion();                                  // minden címke változáskor nő (újrarajzoláshoz)
 const char* auxnStateText(AuxnState s, bool hu);

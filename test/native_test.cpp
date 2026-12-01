@@ -272,6 +272,31 @@ static void test_auxn_pool() {
   CHECK(AUXN_AUX_BASE == 200 && AUXN_NUM_INPUTS == 8);
 }
 
+// AUX-N címke protokoll + katalógus (aux_label_protocol.h, aux_catalog.h)
+#include "aux_catalog.h"
+static void test_aux_labels() {
+  auxl_label_t a{AUXL_MSG_LABEL, 0x91, 203, AUXL_CAT_METER2, AUXL_FLAG_TOGGLE, AUXL_STATE_ON}, b{};
+  uint8_t f[8];
+  auxl_encode(&a, f);
+  CHECK(f[0] == 1 && f[1] == 0x91 && f[2] == 203 && f[3] == 0 && f[4] == 101 && f[6] == 2 && f[7] == 1);
+  CHECK(auxl_decode(f, 8, &b));
+  CHECK(b.input_addr == 0x91 && b.input_obj == 203 && b.catalog == AUXL_CAT_METER2 && b.state == AUXL_STATE_ON);
+  CHECK(!auxl_decode(f, 7, &b));          // rövid
+  f[0] = 0x05;
+  CHECK(!auxl_decode(f, 8, &b));          // ismeretlen üzenet
+  CHECK(auxl_is_label_id(0x18FFA526u) && auxl_is_label_id(0x1CFFA580u) && !auxl_is_label_id(0x18FFA626u));
+  // minden katalógus számhoz van ikon és név
+  const uint16_t cats[] = {AUXL_CAT_MASTER, AUXL_CAT_RATE_PLUS, AUXL_CAT_RATE_MINUS, AUXL_CAT_RATE_100, AUXL_CAT_SEC_AUTO,
+                           AUXL_CAT_LAMP1, AUXL_CAT_LAMP2, AUXL_CAT_ACK, AUXL_CAT_MANUAL_AUTO, AUXL_CAT_SPREAD,
+                           AUXL_CAT_BORDER, AUXL_CAT_METER1, AUXL_CAT_METER2, AUXL_CAT_CRANK, AUXL_CAT_MARKER,
+                           AUXL_CAT_FAN_REV};
+  for (uint16_t c : cats) {
+    const AuxCatEntry* e = auxCatalog(c);
+    CHECK(e && e->icon != MIcon::None && e->hu[0] && e->en[0]);
+  }
+  CHECK(auxCatalog(AUXL_CAT_NONE) == nullptr && auxCatalog(9999) == nullptr);
+}
+
 int main() {
   test_layouts();
   test_touchfilter();
@@ -282,6 +307,7 @@ int main() {
   test_sender_basic();
   test_sender_request_and_conflict();
   test_auxn_pool();
+  test_aux_labels();
   puts("MINDEN TESZT OK");
   return 0;
 }

@@ -1,6 +1,7 @@
 #include "auxn.h"
 #include "auxn_pool.h"
 #include "can_monitor.h"
+#include "aux_label_protocol.h"
 
 #include <memory>
 #include <vector>
@@ -112,6 +113,42 @@ static void resetBoxes() { memset(s_boxCol, 0xFF, sizeof(s_boxCol)); }
 
 static uint16_t inputId(uint8_t i) { return AUXN_AUX_BASE + i; }
 
+// funkció címkék a gépektől (a saját címünkre szólók)
+static AuxnLabel s_label[AUXN_NUM_INPUTS];
+static uint32_t s_labelVer = 0;
+static uint8_t s_labelAddr = 0xFE;   // a címkék ehhez a saját címhez tartoznak
+
+static void clearLabels() {
+  bool any = false;
+  for (auto& l : s_label) { any |= l.valid; l = AuxnLabel(); }
+  if (any) s_labelVer++;
+}
+
+static void onLabelFrame(uint32_t id, const uint8_t* d, uint8_t len) {
+  auxl_label_t m;
+  if (!auxl_decode(d, len, &m)) return;
+  if (!s_ecu || !s_ecu->get_address_valid() || m.input_addr != s_ecu->get_address()) return;
+  if (m.input_obj < AUXN_AUX_BASE || m.input_obj >= AUXN_AUX_BASE + AUXN_NUM_INPUTS) return;
+  AuxnLabel& l = s_label[m.input_obj - AUXN_AUX_BASE];
+  const uint8_t src = (uint8_t)(id & 0xFF);
+  if (m.msg == AUXL_MSG_CLEAR) {
+    if (l.valid && l.src == src) { l = AuxnLabel(); s_labelVer++; }
+    return;
+  }
+  bool changed = !l.valid || l.cat != m.catalog || l.flags != m.flags || l.state != m.state || l.src != src;
+  l.valid = true;
+  l.cat = m.catalog;
+  l.flags = m.flags;
+  l.state = m.state;
+  l.src = src;
+  l.lastMs = millis();
+  if (changed) {
+    s_labelVer++;
+    Serial.printf("[AUX-N] címke B%u: katalógus %u, állapot %u (gép 0x%02X)\n", m.input_obj - AUXN_AUX_BASE + 1,
+                  m.catalog, m.state, src);
+  }
+}
+
 static void sendInput(uint8_t i) {
   if (!s_vt) return;
   s_vt->update_auxiliary_input(inputId(i), s_in[i].value, s_in[i].transitions);
@@ -179,7 +216,9 @@ void auxnBegin() {
 }
 
 void auxnHandleFrame(uint32_t id, const uint8_t* d, uint8_t len) {
-  if (s_running && s_plugin) s_plugin->push(id, d, len);
+  if (!s_running || !s_plugin) return;
+  s_plugin->push(id, d, len);
+  if (auxl_is_label_id(id)) onLabelFrame(id, d, len);
 }
 
 static AuxnState mapState() {
@@ -223,6 +262,10 @@ void auxnUpdate() {
     s_st.state = ns;
   }
   s_st.addr = s_ecu->get_address_valid() ? s_ecu->get_address() : 0xFE;
+  // címkék: új saját cím -> a régiek érvénytelenek; frissítés nélkül lejárnak (a gép eltűnt)
+  if (s_st.addr != s_labelAddr) { s_labelAddr = s_st.addr; clearLabels(); }
+  for (auto& l : s_label)
+    if (l.valid && now - l.lastMs > AUXL_EXPIRE_MS) { l = AuxnLabel(); s_labelVer++; }
   s_st.vtAddr = (s_vtPartner && s_vtPartner->get_address_valid()) ? s_vtPartner->get_address() : 0xFE;
   uint8_t en = 0;
   for (uint8_t i = 0; i < AUXN_NUM_INPUTS; i++)
@@ -279,6 +322,11 @@ void auxnSetKey(int8_t k) {
 }
 
 const AuxnStatus& auxnStatus() { return s_st; }
+const AuxnLabel& auxnLabel(uint8_t i) {
+  static const AuxnLabel none;
+  return i < AUXN_NUM_INPUTS ? s_label[i] : none;
+}
+uint32_t auxnLabelsVersion() { return s_labelVer; }
 
 const char* auxnStateText(AuxnState s, bool hu) {
   switch (s) {

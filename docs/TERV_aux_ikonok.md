@@ -1,7 +1,9 @@
 # Terv: AUX-N funkció ikonok a Touch Joystickon (saját gépek)
 
 Készítette: Balogh Dávid & Claude, 2026-11-26
-Állapot: terv. Előfeltétel: az AUX-N réteg (a joystick valódi AUX-N bemeneti eszközként jelentkezik be a terminálra).
+Állapot: **megvalósítva** a joystickon (v0.9.0) és a vetőgép V2-n (2.6.1). Szóró, permetező: hátra.
+A protokoll hiteles példánya: `src/aux_label_protocol.h` (a gépek változtatás nélkül másolják), a joystick katalógusa: `src/aux_catalog.h`, előnézet: `docs/aux_cimkek_elonezet.png`.
+Eltérés a tervtől: nincs Request (a 2 mp-es lassú kör elég), a katalógus a protokoll fejlécben van (AUXL_CAT_*).
 
 ## Cél
 

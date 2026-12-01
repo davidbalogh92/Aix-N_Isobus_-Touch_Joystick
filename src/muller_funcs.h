@@ -12,6 +12,8 @@ enum class MIcon : uint8_t {
   BoomAuto, BoomUp, BoomDown, FoldIn, FoldOut, TiltLeftUp, TiltRightUp,
   TrailAuto, TrailOnOff, TrailCenter, SteerLeft, SteerRight, AxleLock,
   AxleIn, AxleOut,   // gyári JB3 tandem-híd ikonok (alternatív ikon a TRAIL B4/B6-on)
+  // AUX-N funkció címkék (saját gépek, src/aux_catalog.h) - a végére, a fentiek sorrendje maradjon
+  Power, Lamp, Meter, Crank, Marker, FanRev, Ack, SecAuto, AutoManual, Spread, Border,
 };
 
 struct MFunc {

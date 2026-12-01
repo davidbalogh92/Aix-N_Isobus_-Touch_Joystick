@@ -12,6 +12,7 @@
 #include "muller_funcs.h"
 #include "muller_layout.h"
 #include "muller_icons.h"
+#include "aux_catalog.h"
 
 #define RGB565(r, g, b) (uint16_t)((((r) & 0xF8) << 8) | (((g) & 0xFC) << 3) | ((b) >> 3))
 
@@ -35,6 +36,11 @@ struct Mock {
         float ex = x0 + t * dx - x, ey = y0 + t * dy - y;
         if (ex * ex + ey * ey <= r * r) set(x, y, c);
       }
+  }
+  void fillCircle(int cx, int cy, int r, uint16_t c) {
+    for (int y = -r; y <= r; y++)
+      for (int x = -r; x <= r; x++)
+        if (x * x + y * y <= r * r) set(cx + x, cy + y, c);
   }
   void fillTri(int x0, int y0, int x1, int y1, int x2, int y2, uint16_t c) {
     int minx = std::min(x0, std::min(x1, x2)), maxx = std::max(x0, std::max(x1, x2));
@@ -192,6 +198,42 @@ static void renderPicker(int W, int H, int group, uint8_t current, int slotB, ui
   emit(g);
 }
 
+// AUX-N mód: a gép címkéi a gombokon (aux_catalog.h), mint a firmware drawAuxTile()-ja
+struct PLabel { uint16_t cat; uint8_t state; };
+static void renderAuxN(int W, int H, const PLabel lb[8], int pressed) {
+  const int statusH = 30;
+  Mock g(W, H);
+  g.fillRect(0, 0, W, H, C_BG);
+  g.fillRect(0, 0, W, statusH, C_BAR);
+  g.textSz("AUX-N   CAN: OK   AUX-N OK", W / 2, statusH / 2, 16, C_TEXT, C_BAR);
+  KeyRect r[8];
+  layoutCompute(8, 0, statusH, W, H - statusH, r, 8);
+  for (int i = 0; i < 8; i++) {
+    uint16_t fill = i == pressed ? C_MPRESS : C_MKEY;
+    char nb[4]; snprintf(nb, 4, "B%d", i + 1);
+    if (!lb[i].cat) {
+      g.roundRect(r[i].x, r[i].y, r[i].w, r[i].h, 10, RGB565(58, 62, 70));
+      g.textSz(nb, r[i].x + r[i].w / 2, r[i].y + r[i].h / 2, 40, C_TEXT, RGB565(58, 62, 70));
+      continue;
+    }
+    const AuxCatEntry* e = auxCatalog(lb[i].cat);
+    g.roundRect(r[i].x, r[i].y, r[i].w, r[i].h, 10, C_MKEY_EDGE);
+    g.roundRect(r[i].x + 2, r[i].y + 2, r[i].w - 4, r[i].h - 4, 9, fill);
+    bool toggle = lb[i].state != 0xFF;
+    int strip = toggle ? 6 : 0, iconH = r[i].h - 18 - strip;
+    int sz = (int)(std::min((int)r[i].w, iconH) * 0.70f);
+    MIconColors k = kOn(); k.bg = fill;
+    int icx = r[i].x + r[i].w / 2, icy = r[i].y + iconH / 2 + 3;
+    drawMullerIcon(g, e->icon, icx, icy, sz, k);
+    if (e->badge) g.textSz(e->badge, icx + sz / 2 + 4, icy + sz / 2 - 4, 16, C_WHITE, fill);
+    g.textSz(e->hu, r[i].x + r[i].w / 2, r[i].y + r[i].h - strip - 11, 13, C_TEXT, fill);
+    if (toggle) g.roundRect(r[i].x + 8, r[i].y + r[i].h - strip - 4, r[i].w - 16, strip, 3,
+                            lb[i].state ? RGB565(60, 200, 90) : RGB565(60, 62, 66));
+    g.textSz(nb, r[i].x + 14, r[i].y + 11, 11, RGB565(170, 172, 178), fill);
+  }
+  emit(g);
+}
+
 int main() {
   uint8_t sl[3][8], nm[3];
   layoutDefault(sl, nm);
@@ -206,5 +248,12 @@ int main() {
   renderLayout(320, 480, sl, nm, 0, -1, true);
   renderPicker(320, 480, 0, 3, 2, 7);
   renderPicker(320, 480, 1, 9, 2, 6);
+  // AUX-N: vetőgép V2 címkék
+  const PLabel s1[8] = {{AUXL_CAT_MASTER, 1}, {AUXL_CAT_SEC_AUTO, 0}, {AUXL_CAT_METER1, 1}, {AUXL_CAT_METER2, 0},
+                        {AUXL_CAT_RATE_MINUS, 0xFF}, {AUXL_CAT_RATE_PLUS, 0xFF}, {AUXL_CAT_CRANK, 0xFF}, {0, 0}};
+  const PLabel s2[8] = {{AUXL_CAT_LAMP1, 1}, {AUXL_CAT_LAMP2, 0}, {AUXL_CAT_MARKER, 0}, {AUXL_CAT_FAN_REV, 0xFF},
+                        {AUXL_CAT_ACK, 0xFF}, {AUXL_CAT_RATE_100, 0xFF}, {AUXL_CAT_SPREAD, 1}, {AUXL_CAT_BORDER, 0}};
+  renderAuxN(320, 480, s1, 0);
+  renderAuxN(320, 480, s2, -1);
   return 0;
 }

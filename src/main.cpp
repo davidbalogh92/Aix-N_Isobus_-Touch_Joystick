@@ -25,6 +25,7 @@
 #include "splash_art.h"
 #include "ota.h"
 #include "auxn.h"
+#include "aux_catalog.h"
 #include "esp_system.h"
 
 #define RGB565(r, g, b) (uint16_t)((((r) & 0xF8) << 8) | (((g) & 0xFC) << 3) | ((b) >> 3))
@@ -244,8 +245,15 @@ static void drawStatusBar(bool force) {
 // =============================================================
 //  AUX-N képernyő (sima gombrács)
 // =============================================================
+static void drawAuxTile(const KeyRect& k, uint8_t i, bool on, const AuxnLabel& lb);
+
 static void drawAuxKey(uint8_t i, bool on) {
   const KeyRect& k = s_keys[i];
+  const AuxnLabel& lb = auxnLabel(i);
+  if (lb.valid) {          // a gép megmondta, mi van a gombon: ikon + név (aux_label_protocol.h)
+    drawAuxTile(k, i, on, lb);
+    return;
+  }
   uint16_t fill = on ? C_KEY_ON : C_KEY;
   lcd.fillRoundRect(k.x, k.y, k.w, k.h, 10, fill);
   lcd.drawRoundRect(k.x, k.y, k.w, k.h, 10, on ? C_TEXT : C_KEY_EDGE);
@@ -274,6 +282,37 @@ struct LcdIconGfx {
   void fillCircle(int x, int y, int r, uint16_t c) { lcd.fillCircle(x, y, r, c); }
   void roundRect(int x, int y, int w, int h, int r, uint16_t c) { lcd.fillRoundRect(x, y, w, h, r, c); }
 };
+
+// AUX-N gomb a gép címkéjével: JB3 stílusú csempe, ikon + név, sarokban "B1", kapcsolónál alul be/ki csík
+static void drawAuxTile(const KeyRect& r, uint8_t i, bool on, const AuxnLabel& lb) {
+  const AuxCatEntry* e = auxCatalog(lb.cat);
+  uint16_t fill = on ? C_KEY_ON : C_MKEY;
+  lcd.fillRoundRect(r.x, r.y, r.w, r.h, 10, C_MKEY_EDGE);
+  lcd.fillRoundRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4, 9, fill);
+  const bool toggle = (lb.flags & AUXL_FLAG_TOGGLE) && lb.state != AUXL_STATE_NONE;
+  const int strip = toggle ? 6 : 0;
+  const bool label = r.h >= 70;
+  const int iconH = r.h - (label ? 18 : 0) - strip;
+  if (e) {
+    MIconColors k{C_WHITE, C_IBLUE, C_IGREEN, fill, C_IAUTO};
+    int sz = (int)((r.w < iconH ? r.w : iconH) * 0.70f);
+    LcdIconGfx g;
+    int icx = r.x + r.w / 2, icy = r.y + iconH / 2 + (label ? 3 : 0);
+    drawMullerIcon(g, e->icon, icx, icy, sz, k);
+    if (e->badge) drawCentered(e->badge, icx + sz / 2 + 4, icy + sz / 2 - 4, font_hu16, C_WHITE, fill);
+    if (label) drawFit(isEn() ? e->en : e->hu, r.x + r.w / 2, r.y + r.h - strip - 11, r.w - 6, on ? C_BLACK : C_TEXT, fill);
+  } else {
+    char t[12];
+    snprintf(t, sizeof(t), "#%u", lb.cat);   // a joystick katalógusában még nincs: frissíteni kell
+    drawCentered(t, r.x + r.w / 2, r.y + r.h / 2, font_hu22, on ? C_BLACK : C_TEXT, fill);
+  }
+  if (toggle)   // be/ki állapot: zöld csík = BE, szürke = KI
+    lcd.fillRoundRect(r.x + 8, r.y + r.h - strip - 4, r.w - 16, strip, 3, lb.state == AUXL_STATE_ON ? C_OK : RGB565(60, 62, 66));
+  char nb[4];
+  snprintf(nb, sizeof(nb), "B%u", i + 1);
+  drawCentered(nb, r.x + 14, r.y + 11, font_hu13, RGB565(170, 172, 178), fill);
+  if ((auxnStatus().enabled >> i) & 1) lcd.fillCircle(r.x + r.w - 12, r.y + 12, 5, C_OK);
+}
 
 static int16_t tabH() { return SH() >= 300 ? 46 : 38; }
 
@@ -1473,8 +1512,10 @@ void loop() {
   if (now - s_lastBarMs >= 300) {
     s_lastBarMs = now;
     static uint8_t lastEn = 0;
-    if (!isMuller() && auxnStatus().enabled != lastEn) {
+    static uint32_t lastLbl = 0;
+    if (!isMuller() && (auxnStatus().enabled != lastEn || auxnLabelsVersion() != lastLbl)) {
       lastEn = auxnStatus().enabled;
+      lastLbl = auxnLabelsVersion();
       if (s_screen == Screen::Main)
         for (uint8_t i = 0; i < s_keyCount; i++) drawKey(i, i == s_activeKey);
     }
