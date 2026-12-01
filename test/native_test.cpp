@@ -239,6 +239,39 @@ static void test_layout() {
   assert(sl[0][2] == SLOT_EMPTY && sl[0][3] == (4 | SLOT_ALT) && sl[0][4] == 3 && sl[2][1] == SLOT_EMPTY);
 }
 
+// AUX-N pool: a 8 bemenet (200..207) és jelölőik (400..407) állandó azonosítóval megvannak,
+// a Working Set (0) az első objektum, és a pool végigjárható (objektum méretek a VT3 formátum szerint)
+#include "auxn_pool.h"
+#define CHECK(x) assert(x)
+static uint16_t rd16(const uint8_t* p) { return (uint16_t)(p[0] | (p[1] << 8)); }
+static void test_auxn_pool() {
+  const uint8_t* p = AUXN_POOL;
+  const size_t n = sizeof(AUXN_POOL);
+  size_t off = 0;
+  int inputs = 0, designators = 0, objects = 0;
+  while (off < n) {
+    uint16_t id = rd16(p + off);
+    uint8_t type = p[off + 2];
+    size_t len = 0;
+    if (objects == 0) CHECK(id == 0 && type == 0);
+    switch (type) {
+      case 0: len = 10 + p[off + 7] * 6 + p[off + 8] * 2 + p[off + 9] * 2; break;          // Working Set
+      case 1: len = 8 + p[off + 6] * 6 + p[off + 7] * 2; break;                             // Data Mask
+      case 11: { size_t sl = rd16(p + off + 14); len = 16 + sl + 1; break; }                // Output String (0 makró)
+      case 23: len = 8; break;                                                               // Font Attributes
+      case 32: len = 6 + p[off + 5] * 6; CHECK(id >= 200 && id < 208); CHECK(p[off + 4] == 2); inputs++; break;
+      default: CHECK(false && "ismeretlen objektum típus");
+    }
+    if (type == 11 && id >= 400 && id < 408) designators++;
+    off += len;
+    objects++;
+  }
+  CHECK(off == n);
+  CHECK(inputs == 8);
+  CHECK(designators == 8);
+  CHECK(AUXN_AUX_BASE == 200 && AUXN_NUM_INPUTS == 8);
+}
+
 int main() {
   test_layouts();
   test_touchfilter();
@@ -248,6 +281,7 @@ int main() {
   test_layout();
   test_sender_basic();
   test_sender_request_and_conflict();
+  test_auxn_pool();
   puts("MINDEN TESZT OK");
   return 0;
 }

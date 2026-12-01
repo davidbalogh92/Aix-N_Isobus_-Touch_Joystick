@@ -29,6 +29,9 @@ jobs:
       - name: Natív tesztek (érintésszűrő, elrendezés, Müller küldő)
         run: g++ -std=c++17 -Wall -Wextra -Isrc test/native_test.cpp src/keys.cpp src/muller_out.cpp -o native_test && ./native_test
 
+      - name: AUX-N object pool (src/auxn_pool.h) újragenerálása
+        run: python tools/build_pool.py
+
       - name: Install PlatformIO + esptool
         run: pip install platformio "esptool<5"
 

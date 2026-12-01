@@ -1,7 +1,8 @@
 #pragma once
 #include <Arduino.h>
 
-// A CAN normál módban fut (ACK-ol). Magától nem küld; csak a Müller mód küld a canSend()-del.
+// A CAN normál módban fut (ACK-ol). Magától nem küld; a Müller mód és az AUX-N (auxn.cpp) küld a canSend()-del.
+// Egyetlen TWAI tulajdonos: a frame-eket az RX hook adja tovább a Müller küldőnek és az AUX-N stacknek.
 // Megmutatja, hogy él-e a busz, hány eszköz forgalmaz, és látszik-e a VT (terminál).
 
 enum class CanState : uint8_t {

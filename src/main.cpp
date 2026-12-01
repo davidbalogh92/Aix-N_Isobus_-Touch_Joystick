@@ -24,6 +24,7 @@
 #include "light_logic.h"
 #include "splash_art.h"
 #include "ota.h"
+#include "auxn.h"
 
 #define RGB565(r, g, b) (uint16_t)((((r) & 0xF8) << 8) | (((g) & 0xFC) << 3) | ((b) >> 3))
 
@@ -190,10 +191,12 @@ static void drawStatusBar(bool force) {
       case MullerAuxOSender::State::CannotClaim: snprintf(right, sizeof(right), "%s", tr("no address", "nincs cím")); break;
       default:                                   snprintf(right, sizeof(right), "%s", tr("off", "ki")); break;
     }
-  } else if (cs.state == CanState::Ok && SW() >= 300) {
-    snprintf(right, sizeof(right), tr("%u nodes", "%u eszköz"), cs.nodes);
   } else {
-    right[0] = 0;
+    const AuxnStatus& as = auxnStatus();
+    if (as.state == AuxnState::Connected)
+      snprintf(right, sizeof(right), "%s", as.learn ? tr("AUX-N learn", "AUX-N tanul") : "AUX-N OK");
+    else
+      snprintf(right, sizeof(right), "%s", auxnStateText(as.state, isHu()));
   }
 
   char all[110];
@@ -209,7 +212,8 @@ static void drawStatusBar(bool force) {
   lcd.drawString(left, 6, STATUS_H / 2);
   lcd.setTextColor(stc, C_BAR);
   lcd.drawString(mid, 80, STATUS_H / 2);
-  lcd.setTextColor(isMuller() ? (s_muller.claimed() ? C_OK : C_WARN) : C_DIM, C_BAR);
+  lcd.setTextColor(isMuller() ? (s_muller.claimed() ? C_OK : C_WARN)
+                              : (auxnStatus().state == AuxnState::Connected ? C_OK : C_WARN), C_BAR);
   lcd.setTextDatum(lgfx::textdatum::middle_right);
   lcd.drawString(right, SW() - 4, STATUS_H / 2);
 }
@@ -223,8 +227,10 @@ static void drawAuxKey(uint8_t i, bool on) {
   lcd.fillRoundRect(k.x, k.y, k.w, k.h, 10, fill);
   lcd.drawRoundRect(k.x, k.y, k.w, k.h, 10, on ? C_TEXT : C_KEY_EDGE);
   char num[4];
-  snprintf(num, sizeof(num), "%u", i + 1);
+  snprintf(num, sizeof(num), "B%u", i + 1);
   drawCentered(num, k.x + k.w / 2, k.y + k.h / 2, font_hu40, on ? C_BLACK : C_TEXT, fill);
+  // zöld pont: a VT engedélyezte ezt a bemenetet (hozzá van rendelve egy funkcióhoz)
+  if ((auxnStatus().enabled >> i) & 1) lcd.fillCircle(k.x + k.w - 14, k.y + 14, 6, C_OK);
 }
 
 // =============================================================
@@ -622,6 +628,7 @@ static void setActiveKey(int8_t k) {
     if (s_screen == Screen::Main) drawKey(k, true);
     fbBeep(2400, 25);
   }
+  if (!isMuller()) auxnSetKey(k);       // AUX-N: 1 lenyomva / 2 tartva / 0 felengedve a VT-nek
   fbKeyActive(k >= 0);
 }
 
@@ -669,6 +676,7 @@ static void showCanInfo() {
   uint32_t last = 0;
   while (true) {
     canLoop();
+    auxnUpdate();
     fbLoop();
     s_muller.update(millis());
     if (lcd.getTouch(&x, &y) || digitalRead(PIN_BOOT) == LOW) break;
@@ -686,7 +694,14 @@ static void showCanInfo() {
              (unsigned long)cs.txErr, (unsigned long)cs.rxErr);
     snprintf(l[5], 44, tr("Total frames: %lu", "Összes frame: %lu"), (unsigned long)cs.totalRx);
     snprintf(l[6], 44, tr("Pins: TX=IO%d  RX=IO%d", "Lábak: TX=IO%d  RX=IO%d"), PIN_CAN_TX, PIN_CAN_RX);
-    if (!isMuller())             snprintf(l[7], 44, "%s", tr("Müller mode: off", "Müller mód: ki"));
+    if (!isMuller()) {
+      const AuxnStatus& as = auxnStatus();
+      if (as.state == AuxnState::Connected)
+        snprintf(l[7], 44, tr("AUX-N: addr 0x%02X, VT%u, on: %02X", "AUX-N: cím 0x%02X, VT%u, eng: %02X"), as.addr,
+                 as.vtVer, as.enabled);
+      else
+        snprintf(l[7], 44, "AUX-N: %s", auxnStateText(as.state, isHu()));
+    }
     else if (s_muller.claimed()) snprintf(l[7], 44, tr("Müller: addr 0x%02X", "Müller: cím 0x%02X"), s_muller.address());
     else                         snprintf(l[7], 44, "%s", tr("Müller: no address", "Müller: nincs cím"));
     useFont(font_hu16);
@@ -774,6 +789,7 @@ static void showLightSensor() {
   while (true) {
     uint32_t now = millis();
     canLoop();
+    auxnUpdate();
     fbLoop();
     s_muller.update(now);
     if (digitalRead(PIN_BOOT) == LOW) break;
@@ -924,6 +940,7 @@ static void showOta() {
     uint32_t now = millis();
     otaLoop();
     canLoop();
+    auxnUpdate();
     fbLoop();
     if (digitalRead(PIN_BOOT) == LOW && st.state != OtaState::Receiving) exitReq = true;
     if (now - lastTouch >= TOUCH_SAMPLE_MS) {
@@ -1074,9 +1091,11 @@ static void settingAction(uint8_t i) {
       enterScreen(Screen::Main);
       return;
     case S_MODE:
+      // Módváltás újraindítással: AUX-N módban az AgIsoStack saját címmel bejelentkezik a VT-re,
+      // ezt nem lehet "félig" leállítani - így a buszon sosem él egyszerre a két eszköz.
       g_set.mode = isMuller() ? MODE_AUXN : MODE_MULLER;
-      applyMode();
-      break;
+      showRestart();
+      return;
     case S_PROFILE:
       // Kiosztás alaphelyzetbe: gyári Müller kiosztás a felhasználó gépére (TRAIL B3 üres), gyári fülnevek
       layoutDefault(g_set.mSlots, g_set.mTabNames);
@@ -1319,9 +1338,13 @@ void setup() {
   splash();
 
   canBegin();
-  canSetRxHook([](uint32_t id, const uint8_t* d, uint8_t len) { s_muller.handleFrame(id, d, len, millis()); });
+  canSetRxHook([](uint32_t id, const uint8_t* d, uint8_t len) {
+    s_muller.handleFrame(id, d, len, millis());
+    auxnHandleFrame(id, d, len);
+  });
   s_muller.send = [](uint32_t id, const uint8_t* d, uint8_t len) { return canSend(id, d, len); };
   applyMode();
+  if (!isMuller()) auxnBegin();          // AUX-N: címfoglalás, VT bejelentkezés, pool feltöltés
   enterScreen(Screen::Main);
 }
 
@@ -1329,12 +1352,14 @@ void loop() {
   uint32_t now = millis();
 
   canLoop();
+
+  auxnUpdate();
   fbLoop();
 
   // Müller küldő: tartás-ismétlés (200 ms) és életjel. Itt, a loop elején, nem blokkolva.
   s_muller.update(now);
-  if (isMuller() && s_activeKey >= 0 && canStats().state == CanState::BusOff) {
-    Serial.println("[ME] CAN bus-off -> elengedés");
+  if (s_activeKey >= 0 && canStats().state == CanState::BusOff) {
+    Serial.println("[CAN] bus-off -> elengedés");
     setActiveKey(-1);
   }
 
@@ -1348,6 +1373,12 @@ void loop() {
 
   if (now - s_lastBarMs >= 300) {
     s_lastBarMs = now;
+    static uint8_t lastEn = 0;
+    if (!isMuller() && auxnStatus().enabled != lastEn) {
+      lastEn = auxnStatus().enabled;
+      if (s_screen == Screen::Main)
+        for (uint8_t i = 0; i < s_keyCount; i++) drawKey(i, i == s_activeKey);
+    }
     updateLed();
     if (s_screen == Screen::Main) drawStatusBar(false);
   }
