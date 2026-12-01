@@ -898,11 +898,11 @@ static void showOta() {
     lcd.fillScreen(C_BG);
     drawHeader(tr("Firmware update (WiFi)", "Firmware frissítés (WiFi)"), "v" FW_VERSION);
     lcd.fillRoundRect(cancel.x, cancel.y, cancel.w, cancel.h, 8, RGB565(70, 50, 50));
-    drawFit(tr("Cancel (WiFi off)", "Mégse (WiFi ki)"), cancel.x + cancel.w / 2, cancel.y + bh / 2, cancel.w - 8,
+    drawFit(tr("Cancel (hold 1 s)", "Mégse (tartsd 1 mp)"), cancel.x + cancel.w / 2, cancel.y + bh / 2, cancel.w - 8,
             C_WHITE, RGB565(70, 50, 50));
     const uint16_t ob = RGB565(45, 60, 80);
     lcd.fillRoundRect(openBtn.x, openBtn.y, openBtn.w, openBtn.h, 8, ob);
-    drawFit(openNet ? tr("With password", "Jelszóval") : tr("No password", "Jelszó nélkül"),
+    drawFit(openNet ? tr("Password (hold)", "Jelszóval (tartsd)") : tr("No password (hold)", "Jelszó nélk. (tartsd)"),
             openBtn.x + openBtn.w / 2, openBtn.y + bh / 2, openBtn.w - 8, C_WHITE, ob);
 
     // szöveg + QR (WiFi csatlakozás)
@@ -947,6 +947,10 @@ static void showOta() {
   uint32_t lastDraw = 0, lastTouch = 0;
   OtaState lastState = OtaState::Off;
   bool exitReq = false;
+  char exitWhy[32] = "";
+  uint32_t bootLowSince = 0, holdSince = 0;
+  int8_t holdBtn = -1;
+  bool holdFired = false;
 
   while (!exitReq) {
     uint32_t now = millis();
@@ -954,15 +958,31 @@ static void showOta() {
     canLoop();
     auxnUpdate();
     fbLoop();
-    if (digitalRead(PIN_BOOT) == LOW && st.state != OtaState::Receiving) exitReq = true;
+    // Kilépés / váltás CSAK szándékos, 1 mp-es tartásra: a WiFi adás (pl. amikor a telefon csatlakozik)
+    // zavarja a rezisztív érintőt és a BOOT láb jelét, egy rövid "fantom" érintés eddig kiléptetett.
+    if (digitalRead(PIN_BOOT) == LOW && st.state != OtaState::Receiving) {
+      if (bootLowSince == 0) bootLowSince = now;
+      if (now - bootLowSince >= 1000) { exitReq = true; snprintf(exitWhy, sizeof(exitWhy), "BOOT"); }
+    } else {
+      bootLowSince = 0;
+    }
     if (now - lastTouch >= TOUCH_SAMPLE_MS) {
       lastTouch = now;
       bool t = lcd.getTouch(&tx, &ty);
-      if (tf.update(t, (int16_t)tx, (int16_t)ty, now) && !tf.pressed() && !tf.blocked() &&
-          st.state != OtaState::Receiving) {
-        if (layoutHitTest(&cancel, 1, tf.x(), tf.y(), 0) == 0) {
+      tf.update(t, (int16_t)tx, (int16_t)ty, now);
+      int8_t btn = -1;
+      if (tf.pressed() && !tf.blocked() && st.state != OtaState::Receiving) {
+        if (layoutHitTest(&cancel, 1, tf.x(), tf.y(), 0) == 0) btn = 0;
+        else if (layoutHitTest(&openBtn, 1, tf.x(), tf.y(), 0) == 0) btn = 1;
+      }
+      if (btn != holdBtn) { holdBtn = btn; holdSince = now; holdFired = false; }
+      if (btn >= 0 && !holdFired && now - holdSince >= 1000) {
+        holdFired = true;
+        fbBeep(2400, 40);
+        if (btn == 0) {
           exitReq = true;
-        } else if (layoutHitTest(&openBtn, 1, tf.x(), tf.y(), 0) == 0) {
+          snprintf(exitWhy, sizeof(exitWhy), "%s %d,%d", tr("touch", "érintés"), tf.x(), tf.y());
+        } else {
           // jelszavas <-> nyílt hálózat váltás (a telefonon a régi hálózatot "elfelejteni" érdemes)
           openNet = !openNet;
           otaStop();
@@ -976,6 +996,7 @@ static void showOta() {
     if (st.state != OtaState::Receiving && now - st.lastActivityMs > 10UL * 60UL * 1000UL) {
       Serial.println("[OTA] 10 perc tétlenség, WiFi ki");
       exitReq = true;
+      snprintf(exitWhy, sizeof(exitWhy), "%s", tr("10 min idle", "10 perc tétlenség"));
     }
     if (now - lastDraw >= 250 || st.state != lastState) {
       lastDraw = now;
@@ -1021,6 +1042,15 @@ static void showOta() {
     delay(2);
   }
   otaStop();
+  // a kilépés oka a képernyőn és a logban (ha mégis magától lépne ki, ebből látszik, miért)
+  Serial.printf("[OTA] kilépés: %s\n", exitWhy);
+  {
+    char m[64];
+    snprintf(m, sizeof(m), "%s: %s", tr("WiFi off", "WiFi ki"), exitWhy);
+    lcd.fillRect(0, SH() / 2 - 20, SW(), 40, C_BAR);
+    drawFit(m, SW() / 2, SH() / 2, SW() - 10, C_WARN, C_BAR);
+    delay(1500);
+  }
   lcd.setBrightness(briWas);
   while (lcd.getTouch(&tx, &ty) || digitalRead(PIN_BOOT) == LOW) delay(10);
   if (mullerWas) applyMode();
