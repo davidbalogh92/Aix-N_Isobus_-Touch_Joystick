@@ -7,7 +7,7 @@ A kijelző a „gombsor”: 3, 6 vagy 8 gombos elrendezés, fölé cserélhető,
 
 ## Állapot: 0.7.4
 
-- **AUX-N mód** (alap): még nem jelentkezik be a terminálra, és nem küld semmit (hardver ébresztés, 1. fázis).
+- **AUX-N mód** (alap, v0.8.0-tól): szabványos ISO 11783-6 AUX-N bemeneti eszköz. Címet foglal (0x91 a kívánt), bejelentkezik a terminálra (VT), feltölti a saját object poolját (8 bemenet: B1..B8), és a terminál AUX hozzárendelő képernyőjén a gép funkcióihoz rendelhető. A hozzárendelt (a VT által engedélyezett) gombon zöld pont látszik. Az AgIsoStack++ könyvtárra épül (ugyanaz a rögzített verzió és javítások, mint a Müller terminálon bevált AgIsoAuxInputs joystickon).
 - **Müller (ME) mód** (Beállítások → Mód): a gyári Müller permetező joystick AUX-O üzeneteit küldi, közvetlenül a Müller Jobcomputernek. JB3 stílus (sötét gombok, zöld nyilak), 3 színes fül (TRAIL piros / SPRAY sárga / BOOM zöld) + 8 gomb a joystick formájában. Szabad kiosztás: 3 fül × 8 hely, bármelyik helyre bármelyik Müller funkció (vagy üres); a fülnevek listából választhatók (TRAIL, SPRAY, BOOM, 1, 2, 3, MAIN, EXTRA). Alap: a gyári Müller kiosztás. Az üres fül eltűnik. Nyelv: English / Magyar. Terv: [docs/TERV_muller_mod.md](docs/TERV_muller_mod.md)
 
 ![Müller mód előnézet](docs/muller_elonezet.png)
@@ -41,7 +41,7 @@ Bekötés: [docs/HARDVER.md](docs/HARDVER.md)
 |---|---|
 | Elrendezés váltás (3→6→8) | BOOT gomb rövid nyomás (AUX-N módban) |
 | Müller fül váltás (TRAIL → Permetezés → Keret) | fülre érintés, vagy BOOT rövid nyomás (Müller módban) |
-| Mód: AUX-N / Müller | Beállítások → Funkciók >> → Mód |
+| Mód: AUX-N / Müller | Beállítások → Funkciók >> → Mód (újraindul) |
 | Kiosztás alaphelyzetbe | Beállítások → Funkciók >> → Kiosztás alaphelyzet (gyári Müller kiosztás, TRAIL B3 üres) |
 | Kiosztás szerkesztése | Beállítások → Funkciók >> → Kiosztás szerk.: helyre koppintás → funkcióválasztó (3 csoport, Üres, Mégse); a kijelölt fülre újra koppintás → átnevezés |
 | Nyelv | Beállítások → Nyelv / Language |
@@ -72,7 +72,7 @@ A GitHub Actions minden push után lefordítja a firmware-t, és a .bin fájloka
 
 ### Frissítés WiFi-n (OTA)
 
-1. Beállítások → Funkciók >> → **Frissítés (WiFi)**. A joystick saját WiFi-t indít (`AUXN-Joy-XXXX`, jelszó: `auxnjoy1`), a kijelzőn QR-kód is van a csatlakozáshoz.
+1. Beállítások → Funkciók >> → **Frissítés (WiFi)**. A joystick saját WiFi-t indít (`AUXN-Joy-XXXX`, jelszó: `auxnjoy1`), a kijelzőn QR-kód is van a csatlakozáshoz. Ha a telefon nem fogadja el a jelszót: **Jelszó nélkül** gomb (nyílt hálózat; a telefonon előtte "Hálózat elfelejtése"). A WiFi csak ezen a képernyőn él, 10 perc tétlenség után kikapcsol.
 2. Telefonról / laptopról csatlakozz, nyisd meg a `http://192.168.4.1` címet.
 3. Válaszd ki az **`_APP_OTA.bin`** fájlt, és töltsd fel. (A `FULL` fájlt elutasítja.) Hibátlan feltöltés után újraindul az új verzióval; hiba esetén a régi marad.
 4. A WiFi csak ezen a képernyőn él: Mégse, BOOT, vagy 10 perc tétlenség után kikapcsol. A beállítások megmaradnak.

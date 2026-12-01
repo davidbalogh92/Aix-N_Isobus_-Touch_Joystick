@@ -18,7 +18,9 @@
 - `src/config.h`: lábak, verzió, érintés paraméterek
 - `src/lgfx_board.h`: LovyanGFX config, panel futásidőben választható (init előtt)
 - `src/keys.*`: elrendezés + érintésszűrő, hardverfüggetlen (natívan tesztelhető)
-- `src/can_monitor.*`: TWAI figyelő + canSend + RX hook (magától nem küld; csak a Müller mód)
+- `src/can_monitor.*`: TWAI figyelő + canSend + RX hook (magától nem küld; a Müller mód és az AUX-N küld), az egyetlen TWAI tulajdonos
+- `src/auxn.*`: AUX-N bemeneti eszköz AgIsoStack++-szal (pinned d118a2db, `tools/patch_agisostack.py` J melléklet javítások), VT bejelentkezés, pool feltöltés; a TWAI-t a can_monitor kezeli, híd plugin (RX gyűrű, canSend 2 ms szünettel). NAME: IG2, fn 129, gyártó 1407, identity a MAC-ből, kívánt cím 0x91. Módváltás AUX-N <-> Müller újraindítással.
+- `src/auxn_pool.h`: GENERÁLT (`python3 tools/build_pool.py`, a verziót is beleírja; CI is futtatja): WS + 200x200 maszk + 8 Aux Input Type 2 (200..207, jelölők 400..407 "B1".."B8")
 - `src/feedback.*`: LED + hang
 - `src/settings.*`: NVS (Preferences)
 - `src/muller_out.*`: Müller AUX-O küldő (address claim, ss=1/2/0, cc, 0xE700), hardverfüggetlen
