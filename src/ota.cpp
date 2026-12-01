@@ -105,23 +105,55 @@ static void handleUpdateDone() {
   else s_srv->send(500, "text/plain", s_st.msg);
 }
 
-void otaStart() {
+// Csatlakozási események (a telefon próbálkozásai) - a képernyőn látszanak, hibakereséshez
+static void onWifiEvent(arduino_event_id_t ev, arduino_event_info_t info) {
+  if (ev == ARDUINO_EVENT_WIFI_AP_STACONNECTED) {
+    s_st.joins++;
+    Serial.printf("[OTA] eszköz csatlakozott: %02X:%02X:%02X:%02X:%02X:%02X\n", info.wifi_ap_staconnected.mac[0],
+                  info.wifi_ap_staconnected.mac[1], info.wifi_ap_staconnected.mac[2], info.wifi_ap_staconnected.mac[3],
+                  info.wifi_ap_staconnected.mac[4], info.wifi_ap_staconnected.mac[5]);
+  } else if (ev == ARDUINO_EVENT_WIFI_AP_STADISCONNECTED) {
+    s_st.leaves++;
+    Serial.println("[OTA] eszköz lecsatlakozott");
+  } else if (ev == ARDUINO_EVENT_WIFI_AP_STAIPASSIGNED) {
+    Serial.println("[OTA] IP kiosztva");
+  }
+}
+
+void otaStart(bool open) {
   if (s_srv) return;
   s_st = OtaStatus();
+  s_st.open = open;
+  // A jelszóhiba oka tipikusan nem a jelszó, hanem a WPA2 kézfogás elakadása:
+  // - a korábbi (NVS-ben tárolt) WiFi beállítás ne zavarjon -> persistent(false), tiszta indulás
+  // - a CYD lap 3,3 V-os stabilizátora az adás csúcsainál beeshet -> kisebb adóteljesítmény
+  // - rögzített csatorna (6), legfeljebb 2 eszköz
+  WiFi.persistent(false);
+  WiFi.mode(WIFI_OFF);
+  delay(50);
+  static bool evReg = false;
+  if (!evReg) { WiFi.onEvent(onWifiEvent); evReg = true; }
   WiFi.mode(WIFI_AP);
+  delay(100);
+  WiFi.setSleep(false);
   uint8_t mac[6];
   WiFi.softAPmacAddress(mac);
   snprintf(s_st.ssid, sizeof(s_st.ssid), "AUXN-Joy-%02X%02X", mac[4], mac[5]);
-  snprintf(s_st.pass, sizeof(s_st.pass), "%s", OTA_PASS);
-  WiFi.softAP(s_st.ssid, s_st.pass);
+  snprintf(s_st.pass, sizeof(s_st.pass), "%s", open ? "" : OTA_PASS);
+  WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
+  bool ok = WiFi.softAP(s_st.ssid, open ? nullptr : s_st.pass, 6, 0, 2);
+  delay(100);
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+  if (!ok) fail("softAP start failed");
   s_srv = new WebServer(80);
   s_srv->on("/", HTTP_GET, handleRoot);
   s_srv->on("/update", HTTP_POST, handleUpdateDone, handleUpload);
   s_srv->onNotFound(handleRoot);
   s_srv->begin();
-  s_st.state = OtaState::Ready;
+  if (ok) s_st.state = OtaState::Ready;
   s_st.lastActivityMs = millis();
-  Serial.printf("[OTA] WiFi BE: %s / %s, http://%s\n", s_st.ssid, s_st.pass, WiFi.softAPIP().toString().c_str());
+  Serial.printf("[OTA] WiFi BE: %s / %s, csatorna 6, http://%s\n", s_st.ssid, open ? "(nyílt, jelszó nélkül)" : s_st.pass,
+                WiFi.softAPIP().toString().c_str());
 }
 
 void otaStop() {

@@ -860,45 +860,58 @@ static void showOta() {
   setActiveKey(-1);
   bool mullerWas = (s_muller.state() != MullerAuxOSender::State::Off);
   s_muller.stop(millis());              // frissítés alatt nincs Müller küldés
-  otaStart();
+  bool openNet = false;
+  otaStart(openNet);
   const OtaStatus& st = otaStatus();
 
-  lcd.fillScreen(C_BG);
-  drawHeader(tr("Firmware update (WiFi)", "Firmware frissítés (WiFi)"), "v" FW_VERSION);
   const int16_t gap = 6, bh = (SH() >= 400) ? 52 : 40;
-  KeyRect cancel = {gap, (int16_t)(SH() - bh - gap), (int16_t)(SW() - 2 * gap), bh};
-  lcd.fillRoundRect(cancel.x, cancel.y, cancel.w, cancel.h, 8, RGB565(70, 50, 50));
-  drawCentered(tr("Cancel (WiFi off)", "Mégse (WiFi ki)"), SW() / 2, cancel.y + bh / 2, font_hu16, C_WHITE,
-               RGB565(70, 50, 50));
-
-  // szöveg + QR (WiFi csatlakozás)
+  const int16_t halfW = (SW() - 3 * gap) / 2;
+  KeyRect cancel = {gap, (int16_t)(SH() - bh - gap), halfW, bh};
+  KeyRect openBtn = {(int16_t)(2 * gap + halfW), (int16_t)(SH() - bh - gap), halfW, bh};
   const bool port = SH() > SW();
-  char wifiQr[80];
-  snprintf(wifiQr, sizeof(wifiQr), "WIFI:S:%s;T:WPA;P:%s;;", st.ssid, st.pass);
   int16_t qrSize = port ? 150 : 120;
   int16_t qrX = port ? (SW() - qrSize) / 2 : SW() - qrSize - 10;
   int16_t qrY = port ? (int16_t)(STATUS_H + 120) : (int16_t)(STATUS_H + 10);
-  lcd.fillRect(qrX - 6, qrY - 6, qrSize + 12, qrSize + 12, C_WHITE);
-  lcd.qrcode(wifiQr, qrX, qrY, qrSize, 3);
 
-  char l[3][48];
-  snprintf(l[0], 48, "WiFi: %s", st.ssid);
-  snprintf(l[1], 48, tr("Password: %s", "Jelszó: %s"), st.pass);
-  snprintf(l[2], 48, tr("Open: http://192.168.4.1", "Böngésző: http://192.168.4.1"));
-  useFont(font_hu16);
-  lcd.setTextDatum(lgfx::textdatum::middle_left);
-  for (int i = 0; i < 3; i++) {
-    lcd.setTextColor(i == 2 ? C_KEY_ON : C_TEXT, C_BG);
-    lcd.drawString(l[i], 10, STATUS_H + 20 + i * 26);
-  }
-  if (!port) {
-    drawCentered(tr("Upload the _APP_OTA.bin", "Az _APP_OTA.bin-t töltsd fel"), (SW() - qrSize) / 2, STATUS_H + 110,
-                 font_hu13, C_DIM, C_BG);
-  } else {
-    drawCentered(tr("Scan to join WiFi, then upload", "Szkenneld be, majd töltsd fel"), SW() / 2, qrY + qrSize + 18,
-                 font_hu13, C_DIM, C_BG);
-    drawCentered(tr("the _APP_OTA.bin file", "az _APP_OTA.bin fájlt"), SW() / 2, qrY + qrSize + 34, font_hu13, C_DIM, C_BG);
-  }
+  auto drawAll = [&]() {
+    lcd.fillScreen(C_BG);
+    drawHeader(tr("Firmware update (WiFi)", "Firmware frissítés (WiFi)"), "v" FW_VERSION);
+    lcd.fillRoundRect(cancel.x, cancel.y, cancel.w, cancel.h, 8, RGB565(70, 50, 50));
+    drawFit(tr("Cancel (WiFi off)", "Mégse (WiFi ki)"), cancel.x + cancel.w / 2, cancel.y + bh / 2, cancel.w - 8,
+            C_WHITE, RGB565(70, 50, 50));
+    const uint16_t ob = RGB565(45, 60, 80);
+    lcd.fillRoundRect(openBtn.x, openBtn.y, openBtn.w, openBtn.h, 8, ob);
+    drawFit(openNet ? tr("With password", "Jelszóval") : tr("No password", "Jelszó nélkül"),
+            openBtn.x + openBtn.w / 2, openBtn.y + bh / 2, openBtn.w - 8, C_WHITE, ob);
+
+    // szöveg + QR (WiFi csatlakozás)
+    char wifiQr[80];
+    if (st.open) snprintf(wifiQr, sizeof(wifiQr), "WIFI:S:%s;T:nopass;;", st.ssid);
+    else         snprintf(wifiQr, sizeof(wifiQr), "WIFI:S:%s;T:WPA;P:%s;;", st.ssid, st.pass);
+    lcd.fillRect(qrX - 6, qrY - 6, qrSize + 12, qrSize + 12, C_WHITE);
+    lcd.qrcode(wifiQr, qrX, qrY, qrSize, 3);
+
+    char l[3][48];
+    snprintf(l[0], 48, "WiFi: %s", st.ssid);
+    if (st.open) snprintf(l[1], 48, "%s", tr("Password: none (open)", "Jelszó: nincs (nyílt)"));
+    else         snprintf(l[1], 48, tr("Password: %s", "Jelszó: %s"), st.pass);
+    snprintf(l[2], 48, tr("Open: http://192.168.4.1", "Böngésző: http://192.168.4.1"));
+    useFont(font_hu16);
+    lcd.setTextDatum(lgfx::textdatum::middle_left);
+    for (int i = 0; i < 3; i++) {
+      lcd.setTextColor(i == 2 ? C_KEY_ON : C_TEXT, C_BG);
+      lcd.drawString(l[i], 10, STATUS_H + 20 + i * 26);
+    }
+    if (!port) {
+      drawCentered(tr("Upload the _APP_OTA.bin", "Az _APP_OTA.bin-t töltsd fel"), (SW() - qrSize) / 2, STATUS_H + 110,
+                   font_hu13, C_DIM, C_BG);
+    } else {
+      drawCentered(tr("Scan to join WiFi, then upload", "Szkenneld be, majd töltsd fel"), SW() / 2, qrY + qrSize + 18,
+                   font_hu13, C_DIM, C_BG);
+      drawCentered(tr("the _APP_OTA.bin file", "az _APP_OTA.bin fájlt"), SW() / 2, qrY + qrSize + 34, font_hu13, C_DIM, C_BG);
+    }
+  };
+  drawAll();
 
   const int16_t statY = port ? (int16_t)(cancel.y - 52) : (int16_t)(cancel.y - 56);
   const int16_t barW = port ? SW() - 20 : SW() - qrSize - 40;
@@ -917,8 +930,18 @@ static void showOta() {
       lastTouch = now;
       bool t = lcd.getTouch(&tx, &ty);
       if (tf.update(t, (int16_t)tx, (int16_t)ty, now) && !tf.pressed() && !tf.blocked() &&
-          layoutHitTest(&cancel, 1, tf.x(), tf.y(), 0) == 0 && st.state != OtaState::Receiving)
-        exitReq = true;
+          st.state != OtaState::Receiving) {
+        if (layoutHitTest(&cancel, 1, tf.x(), tf.y(), 0) == 0) {
+          exitReq = true;
+        } else if (layoutHitTest(&openBtn, 1, tf.x(), tf.y(), 0) == 0) {
+          // jelszavas <-> nyílt hálózat váltás (a telefonon a régi hálózatot "elfelejteni" érdemes)
+          openNet = !openNet;
+          otaStop();
+          otaStart(openNet);
+          drawAll();
+          lastState = OtaState::Off;
+        }
+      }
     }
     // 10 perc tétlenség -> WiFi ki
     if (st.state != OtaState::Receiving && now - st.lastActivityMs > 10UL * 60UL * 1000UL) {
@@ -932,7 +955,8 @@ static void showOta() {
       uint16_t col = C_DIM;
       switch (st.state) {
         case OtaState::Ready:
-          snprintf(s1, sizeof(s1), tr("Waiting... devices: %u", "Várakozás... eszközök: %u"), st.clients);
+          snprintf(s1, sizeof(s1), tr("Waiting... devices: %u (joins: %u)", "Várakozás... eszközök: %u (csatl.: %u)"),
+                   st.clients, st.joins);
           col = st.clients ? C_OK : C_DIM;
           break;
         case OtaState::Receiving:

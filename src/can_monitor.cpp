@@ -86,7 +86,7 @@ void canLoop() {
 
   // ---- statisztika ablakok ----
   if (now - s_winStart >= 1000) {
-    s_st.fps = s_winCount * 1000 / (now - s_winStart);
+    s_st.fps = (s_winCount * 1000 + (now - s_winStart) / 2) / (now - s_winStart);   // kerekítve
     s_winCount = 0;
     s_winStart = now;
   }

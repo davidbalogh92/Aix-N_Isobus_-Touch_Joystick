@@ -11,13 +11,16 @@ struct OtaStatus {
   uint32_t received = 0;     // eddig fogadott bájt
   uint32_t total = 0;        // a fájl mérete (ha a böngésző megadta), 0 = ismeretlen
   uint8_t  clients = 0;      // csatlakozott eszközök
+  uint16_t joins = 0;        // sikeres WiFi csatlakozások (jelszó elfogadva)
+  uint16_t leaves = 0;       // lecsatlakozások
+  bool     open = false;     // nyílt hálózat (jelszó nélkül)
   uint32_t lastActivityMs = 0;
   char     ssid[24] = "";
   char     pass[16] = "";
   char     msg[64] = "";     // hibaüzenet / fájlnév
 };
 
-void otaStart();
+void otaStart(bool open = false);   // open: jelszó nélküli hálózat (ha a telefon nem fogadja el a jelszót)
 void otaStop();
 void otaLoop();                 // a Frissítés képernyő ciklusából
 const OtaStatus& otaStatus();
