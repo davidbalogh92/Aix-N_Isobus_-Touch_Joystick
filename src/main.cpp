@@ -26,6 +26,7 @@
 #include "ota.h"
 #include "auxn.h"
 #include "aux_catalog.h"
+#include "aux_bitmap.h"
 #include "esp_system.h"
 
 #define RGB565(r, g, b) (uint16_t)((((r) & 0xF8) << 8) | (((g) & 0xFC) << 3) | ((b) >> 3))
@@ -294,12 +295,22 @@ static void drawAuxTile(const KeyRect& r, uint8_t i, bool on, const AuxnLabel& l
   const bool label = r.h >= 70;
   const int iconH = r.h - (label ? 18 : 0) - strip;
   if (e) {
-    MIconColors k{C_WHITE, C_IBLUE, C_IGREEN, fill, C_IAUTO};
-    int sz = (int)((r.w < iconH ? r.w : iconH) * 0.70f);
-    LcdIconGfx g;
     int icx = r.x + r.w / 2, icy = r.y + iconH / 2 + (label ? 3 : 0);
-    drawMullerIcon(g, e->icon, icx, icy, sz, k);
-    if (e->badge) drawCentered(e->badge, icx + sz / 2 + 4, icy + sz / 2 - 4, font_hu16, C_WHITE, fill);
+    // a gép eredeti ikonja (ugyanaz, mint a VT-n), ha van és elfér; be/ki változat az állapot szerint
+    uint8_t bmp = (toggle && lb.state == AUXL_STATE_ON) ? e->bmpOn : e->bmpOff;
+    static uint16_t buf[AUX_BMP_SIZE * AUX_BMP_SIZE];
+    const int bs = AUX_BMP_SIZE;
+    if (bmp != AUX_BMP_NONE && iconH >= bs - 6 && r.w >= bs + 8 && auxBmpDecode(bmp, buf, fill)) {
+      int by = icy - bs / 2;
+      if (by < r.y + 3) by = r.y + 3;
+      lcd.pushImage(icx - bs / 2, by, bs, bs, (const lgfx::rgb565_t*)buf);
+    } else {
+      MIconColors k{C_WHITE, C_IBLUE, C_IGREEN, fill, C_IAUTO};
+      int sz = (int)((r.w < iconH ? r.w : iconH) * 0.70f);
+      LcdIconGfx g;
+      drawMullerIcon(g, e->icon, icx, icy, sz, k);
+      if (e->badge) drawCentered(e->badge, icx + sz / 2 + 4, icy + sz / 2 - 4, font_hu16, C_WHITE, fill);
+    }
     if (label) drawFit(isEn() ? e->en : e->hu, r.x + r.w / 2, r.y + r.h - strip - 11, r.w - 6, on ? C_BLACK : C_TEXT, fill);
   } else {
     char t[12];

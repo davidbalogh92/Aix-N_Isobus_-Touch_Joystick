@@ -274,6 +274,7 @@ static void test_auxn_pool() {
 
 // AUX-N címke protokoll + katalógus (aux_label_protocol.h, aux_catalog.h)
 #include "aux_catalog.h"
+#include "aux_bitmap.h"
 static void test_aux_labels() {
   auxl_label_t a{AUXL_MSG_LABEL, 0x91, 203, AUXL_CAT_METER2, AUXL_FLAG_TOGGLE, AUXL_STATE_ON}, b{};
   uint8_t f[8];
@@ -295,6 +296,20 @@ static void test_aux_labels() {
     CHECK(e && e->icon != MIcon::None && e->hu[0] && e->en[0]);
   }
   CHECK(auxCatalog(AUXL_CAT_NONE) == nullptr && auxCatalog(9999) == nullptr);
+  // az eredeti ikonok (RLE) hibátlanul kibonthatók, és nem üresek
+  static uint16_t buf[AUX_BMP_SIZE * AUX_BMP_SIZE];
+  for (uint8_t i = 0; i < AUX_BMP_COUNT; i++) {
+    CHECK(auxBmpDecode(i, buf, 0x0000));
+    int ink = 0;
+    for (uint32_t k = 0; k < (uint32_t)AUX_BMP_SIZE * AUX_BMP_SIZE; k++) ink += buf[k] != 0;
+    CHECK(ink > 200);
+  }
+  CHECK(!auxBmpDecode(AUX_BMP_NONE, buf, 0));
+  for (uint16_t c : cats) {   // a katalógus csak létező ikonra mutat
+    const AuxCatEntry* e = auxCatalog(c);
+    CHECK((e->bmpOff == AUX_BMP_NONE || e->bmpOff < AUX_BMP_COUNT) && (e->bmpOn == AUX_BMP_NONE || e->bmpOn < AUX_BMP_COUNT));
+  }
+  CHECK(auxBlend565(0xFFFF, 0x0000, 255) == 0xFFFF && auxBlend565(0xFFFF, 0x1234, 0) == 0x1234);
 }
 
 int main() {

@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""A gépek eredeti AUX ikonjai (SVG) -> src/aux_icons_gen.h (RLE tömörített RGB565 + alfa).
+
+Futtatás: python3 tools/make_aux_icons.py   (a generált fájl a repóban van, a CI nem futtatja)
+
+Forrás: assets/aux_icons/<gép>/*.svg - a gépvezérlő repójából változatlanul átmásolva (vetőgép V2:
+assets/icons/softkeys/), és ugyanazzal a rajzolóval (tools/svgr.py) renderelve, így a joystick gombján
+pontosan az az ikon látszik, mint a terminálon.
+
+RLE formátum (soronként folytonos, bal felülről):
+  b & 0x80:  átlátszó futam, hossz = (b & 0x7F) + 1
+  különben:  hossz = b + 1, utána alfa (0..255) és RGB565 (little endian) - azonos képpontok futama
+"""
+import pathlib
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+from svgr import render  # noqa: E402
+
+SIZE = 72
+OUT = ROOT / "src" / "aux_icons_gen.h"
+ICONS = [  # (C név, fájl)
+    ("VG_MASTER_ON", "vetogep/softkey_master_on"), ("VG_MASTER_OFF", "vetogep/softkey_master_off"),
+    ("VG_METER1_ON", "vetogep/softkey_meter1_on"), ("VG_METER1_OFF", "vetogep/softkey_meter1_off"),
+    ("VG_METER2_ON", "vetogep/softkey_meter2_on"), ("VG_METER2_OFF", "vetogep/softkey_meter2_off"),
+    ("VG_TC_ON", "vetogep/softkey_tc_on"), ("VG_TC_OFF", "vetogep/softkey_tc_off"),
+    ("VG_RATE_PLUS", "vetogep/softkey_rate_plus"), ("VG_RATE_MINUS", "vetogep/softkey_rate_minus"),
+    ("VG_RATE_RESET", "vetogep/softkey_rate_reset"), ("VG_CRANK", "vetogep/softkey_crank"),
+    ("VG_LAMP1_ON", "vetogep/softkey_lamp1_on"), ("VG_LAMP1_OFF", "vetogep/softkey_lamp1_off"),
+    ("VG_LAMP2_ON", "vetogep/softkey_lamp2_on"), ("VG_LAMP2_OFF", "vetogep/softkey_lamp2_off"),
+    ("VG_FOLD", "vetogep/softkey_fold"), ("VG_MARKER", "vetogep/softkey_marker"),
+    ("VG_COOLER_REV", "vetogep/softkey_cooler_rev"), ("VG_COOLER_REV_ON", "vetogep/softkey_cooler_rev_on"),
+    ("VG_ACK", "vetogep/softkey_ack"),
+]
+
+
+def rgb565(r, g, b):
+    return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
+
+
+def encode(img):
+    raw = img.tobytes()
+    px = [tuple(raw[k:k + 4]) for k in range(0, len(raw), 4)]
+    toks = []
+    i = 0
+    while i < len(px):
+        r, g, b, a = px[i]
+        if a < 8:
+            n = 1
+            while i + n < len(px) and px[i + n][3] < 8 and n < 128:
+                n += 1
+            toks.append(0x80 | (n - 1))
+        else:
+            aq = min(255, (a + 8) // 17 * 17)   # 16 alfaszint: jobb tömörítés, nem látható különbség
+            c = rgb565(r, g, b)
+            n = 1
+            while i + n < len(px) and n < 128:
+                r2, g2, b2, a2 = px[i + n]
+                if a2 < 8 or min(255, (a2 + 8) // 17 * 17) != aq or rgb565(r2, g2, b2) != c:
+                    break
+                n += 1
+            toks += [n - 1, aq, c & 0xFF, c >> 8]
+        i += n
+    return bytes(toks)
+
+
+def main():
+    out = ["// GENERÁLT FÁJL - ne szerkeszd kézzel! (python3 tools/make_aux_icons.py)",
+           "// A gépek eredeti AUX ikonjai (assets/aux_icons/), RLE: lásd tools/make_aux_icons.py",
+           "#pragma once", "#include <stdint.h>", "", f"#define AUX_BMP_SIZE {SIZE}", "",
+           "enum AuxBmp : uint8_t {"]
+    out += [f"  {n}," for n, _ in ICONS] + ["  AUX_BMP_COUNT,", "  AUX_BMP_NONE = 0xFF", "};", ""]
+    total = 0
+    for name, f in ICONS:
+        data = encode(render(ROOT / "assets" / "aux_icons" / f"{f}.svg", SIZE).convert("RGBA"))
+        total += len(data)
+        out.append(f"static const uint8_t AUXBMP_{name}[{len(data)}] = {{")
+        for k in range(0, len(data), 24):
+            out.append("  " + ", ".join(f"0x{b:02X}" for b in data[k:k + 24]) + ",")
+        out.append("};")
+    out += ["", "struct AuxBmpData { const uint8_t* rle; uint16_t len; };",
+            "static const AuxBmpData AUX_BMPS[AUX_BMP_COUNT] = {"]
+    out += [f"  {{AUXBMP_{n}, sizeof(AUXBMP_{n})}}," for n, _ in ICONS] + ["};", ""]
+    OUT.write_text("\n".join(out), encoding="utf-8")
+    print(f"{OUT.relative_to(ROOT)}: {len(ICONS)} ikon, {total} bájt ({SIZE}x{SIZE})")
+
+
+if __name__ == "__main__":
+    main()

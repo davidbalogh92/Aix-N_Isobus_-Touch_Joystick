@@ -13,6 +13,7 @@
 #include "muller_layout.h"
 #include "muller_icons.h"
 #include "aux_catalog.h"
+#include "aux_bitmap.h"
 
 #define RGB565(r, g, b) (uint16_t)((((r) & 0xF8) << 8) | (((g) & 0xFC) << 3) | ((b) >> 3))
 
@@ -224,8 +225,16 @@ static void renderAuxN(int W, int H, const PLabel lb[8], int pressed) {
     int sz = (int)(std::min((int)r[i].w, iconH) * 0.70f);
     MIconColors k = kOn(); k.bg = fill;
     int icx = r[i].x + r[i].w / 2, icy = r[i].y + iconH / 2 + 3;
-    drawMullerIcon(g, e->icon, icx, icy, sz, k);
-    if (e->badge) g.textSz(e->badge, icx + sz / 2 + 4, icy + sz / 2 - 4, 16, C_WHITE, fill);
+    uint8_t bmp = (toggle && lb[i].state == 1) ? e->bmpOn : e->bmpOff;
+    static uint16_t buf[AUX_BMP_SIZE * AUX_BMP_SIZE];
+    if (bmp != AUX_BMP_NONE && auxBmpDecode(bmp, buf, fill)) {
+      for (int y = 0; y < AUX_BMP_SIZE; y++)
+        for (int x = 0; x < AUX_BMP_SIZE; x++)
+          g.set(icx - AUX_BMP_SIZE / 2 + x, icy - AUX_BMP_SIZE / 2 + y, buf[y * AUX_BMP_SIZE + x]);
+    } else {
+      drawMullerIcon(g, e->icon, icx, icy, sz, k);
+      if (e->badge) g.textSz(e->badge, icx + sz / 2 + 4, icy + sz / 2 - 4, 16, C_WHITE, fill);
+    }
     g.textSz(e->hu, r[i].x + r[i].w / 2, r[i].y + r[i].h - strip - 11, 13, C_TEXT, fill);
     if (toggle) g.roundRect(r[i].x + 8, r[i].y + r[i].h - strip - 4, r[i].w - 16, strip, 3,
                             lb[i].state ? RGB565(60, 200, 90) : RGB565(60, 62, 66));

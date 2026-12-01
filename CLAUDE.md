@@ -21,7 +21,7 @@
 - `src/can_monitor.*`: TWAI figyelő + canSend + RX hook (magától nem küld; a Müller mód és az AUX-N küld), az egyetlen TWAI tulajdonos
 - `src/auxn.*`: AUX-N bemeneti eszköz AgIsoStack++-szal (pinned d118a2db, `tools/patch_agisostack.py` J melléklet javítások), VT bejelentkezés, pool feltöltés; a TWAI-t a can_monitor kezeli, híd plugin (RX gyűrű, canSend 2 ms szünettel). NAME: IG2, fn 129, gyártó 1407, identity a MAC-ből, kívánt cím 0x91. Módváltás AUX-N <-> Müller újraindítással.
 - `src/auxn_pool.h`: GENERÁLT (`python3 tools/build_pool.py`, a verziót is beleírja; CI is futtatja): WS + 200x200 maszk (B1..B8 élő állapot mezők 1200..1207, háttérszín: szürke/zöld/sárga) + 8 Aux Input Type 2 (200..207, jelölők 400..407 "B1".."B8")
-- `src/aux_label_protocol.h`: HITELES példány – a gép küldi (PGN 0xFFA5), melyik gombon melyik funkciója van (katalógus szám + kapcsoló állapot); a gépvezérlők (vetőgép V2 `protocol/`) változatlanul másolják. `src/aux_catalog.h`: katalógus -> MIcon + név. Joystick: `auxnLabel()`, `drawAuxTile()`, lejárat 7 mp.
+- `src/aux_label_protocol.h`: HITELES példány – a gép küldi (PGN 0xFFA5), melyik gombon melyik funkciója van (katalógus szám + kapcsoló állapot); a gépvezérlők (vetőgép V2 `protocol/`) változatlanul másolják. `src/aux_catalog.h`: katalógus -> a gép eredeti ikonja (be/ki változat, `src/aux_icons_gen.h` GENERÁLT: `python3 tools/make_aux_icons.py` az `assets/aux_icons/<gép>/*.svg`-ből, a gép repójából változatlanul másolva, `tools/svgr.py` rajzolóval) + tartalék MIcon + név. Joystick: `auxnLabel()`, `drawAuxTile()`, lejárat 7 mp.
 - `src/feedback.*`: LED + hang
 - `src/settings.*`: NVS (Preferences)
 - `src/muller_out.*`: Müller AUX-O küldő (address claim, ss=1/2/0, cc, 0xE700), hardverfüggetlen
