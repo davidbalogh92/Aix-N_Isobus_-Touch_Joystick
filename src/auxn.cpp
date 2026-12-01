@@ -106,6 +106,9 @@ static constexpr uint32_t HELD_AFTER_MS = 200;
 struct InputState { uint8_t value = 0; uint16_t transitions = 0; uint32_t pressedAt = 0; };
 static InputState s_in[AUXN_NUM_INPUTS];
 static int8_t s_active = -1;
+// a VT maszkon a B1..B8 mezők utoljára elküldött háttérszíne (0xFF = ismeretlen -> újraküldés)
+static uint8_t s_boxCol[AUXN_NUM_INPUTS];
+static void resetBoxes() { memset(s_boxCol, 0xFF, sizeof(s_boxCol)); }
 
 static uint16_t inputId(uint8_t i) { return AUXN_AUX_BASE + i; }
 
@@ -169,6 +172,7 @@ void auxnBegin() {
   s_vt->set_auxiliary_input_model_identification_code(1);
   s_vt->initialize(false);   // Arduino alatt nincs szál: az update()-et a loop hívja
   s_running = true;
+  resetBoxes();
   s_st.state = AuxnState::Claiming;
   Serial.printf("[AUX-N] indul: identity 0x%06lX, kívánt cím 0x91, pool %u bájt\n", (unsigned long)identity,
                 (unsigned)sizeof(AUXN_POOL));
@@ -215,6 +219,7 @@ void auxnUpdate() {
   if (ns != s_st.state) {
     Serial.printf("[AUX-N] állapot: %s -> %s\n", auxnStateText(s_st.state, true), auxnStateText(ns, true));
     if (s_st.state == AuxnState::Connected && ns != AuxnState::Connected) auxnSetKey(-1);   // kapcsolat vesztés: elenged
+    resetBoxes();   // (újra)kapcsolódáskor minden mezőt újraküldünk
     s_st.state = ns;
   }
   s_st.addr = s_ecu->get_address_valid() ? s_ecu->get_address() : 0xFE;
@@ -234,6 +239,13 @@ void auxnUpdate() {
       case V::Version6: s_st.vtVer = 6; break;
       case V::Version2OrOlder: s_st.vtVer = 2; break;
       default: s_st.vtVer = 0; break;
+    }
+  }
+  // élő állapot a VT maszkon: szürke = nincs hozzárendelve, zöld = hozzárendelve, sárga = lenyomva
+  if (ns == AuxnState::Connected) {
+    for (uint8_t i = 0; i < AUXN_NUM_INPUTS; i++) {
+      uint8_t want = (s_active == (int8_t)i) ? AUXN_COL_PRESSED : ((en >> i) & 1) ? AUXN_COL_ASSIGNED : AUXN_COL_IDLE;
+      if (want != s_boxCol[i] && s_vt->send_change_background_colour(AUXN_STATE_BASE + i, want)) s_boxCol[i] = want;
     }
   }
   static uint32_t lastOvf = 0;

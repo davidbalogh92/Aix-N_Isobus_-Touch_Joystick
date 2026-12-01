@@ -6,7 +6,7 @@ Futtatás: python3 tools/build_pool.py   (a CI is futtatja, a generált fájl a 
 A pool szándékosan kicsi és VT3-biztos (a Müller terminál VT3-as, a referencia:
 davidbalogh92/AgIsoAuxInputs build_aux_pool.py, ugyanezekkel a formátumokkal):
   - Working Set (0) + WS jelölő ("JOY")
-  - egy 200x200-as adatmaszk (minden VT-n elfér): cím, kredit, verzió, súgó
+  - egy 200x200-as adatmaszk (minden VT-n elfér): cím, súgó, B1..B8 élő állapot mezők, kredit, verzió
   - 8 db Auxiliary Input Type 2 (200..207, ÁLLANDÓ azonosítók!), jelölők "B1".."B8" (400..407)
 Az Output String justify mezőjében csak vízszintes bitek vannak (a függőleges bitek a VT3-at elrontják).
 """
@@ -21,7 +21,7 @@ NULL_ID = 0xFFFF
 # objektum típusok
 T_WS, T_DATA_MASK, T_OUT_STRING, T_FONT, T_AUX_IN2 = 0, 1, 11, 23, 32
 # színek (VT alap paletta)
-BLACK, WHITE, GREEN, SILVER, YELLOW = 0, 1, 2, 7, 14
+BLACK, WHITE, GREEN, SILVER, GREY, YELLOW = 0, 1, 2, 7, 8, 14
 # font méret enum: 0=6x8, 2=8x12, 3=12x16, 4=16x16
 F6X8, F8X12, F12X16, F16X16 = 0, 2, 3, 4
 FONT_PX = {F6X8: (6, 8), F8X12: (8, 12), F12X16: (12, 16), F16X16: (16, 16)}
@@ -36,6 +36,9 @@ FONT_TITLE = 2001     # 8x12 fehér
 FONT_SMALL = 2002     # 6x8 ezüst
 FONT_DESIG = 2003     # 16x16 fekete
 FONT_TEXT = 2004      # 6x8 fehér
+FONT_BOX = 2005       # 12x16 fekete (állapot mezők)
+STATE_BASE = 1200     # 1200..1207: B1..B8 élő állapot mező (háttérszín futás közben változik)
+BOX_W, BOX_H = 46, 34
 STR_TITLE, STR_CREDIT, STR_VERSION, STR_HELP1, STR_HELP2 = 1100, 1101, 1102, 1103, 1104
 AUX_BASE = 200        # 200..207
 DESIG_BASE = 400      # 400..407
@@ -103,12 +106,17 @@ def main():
     title = b"AUX-N Touch Joystick"
     credit = "Balogh Dávid & Claude".encode("latin-1")
     version = f"Firmware v{ver}".encode("latin-1")
-    help1 = b"Inputs B1..B8: assign them"
-    help2 = b"in the VT's AUX-N screen"
+    help1 = b"B1..B8: assign in AUX-N menu"
+    help2 = b"green=assigned yellow=pressed"
     children = [
         (STR_TITLE, 4, 8),
-        (STR_HELP1, 4, 70),
-        (STR_HELP2, 4, 82),
+        (STR_HELP1, 4, 30),
+        (STR_HELP2, 4, 42),
+    ]
+    # 4 x 2 állapot mező: szürke = nincs hozzárendelve, zöld = hozzárendelve, sárga = lenyomva
+    for i in range(NUM_INPUTS):
+        children.append((STATE_BASE + i, 4 + (i % 4) * (BOX_W + 3), 62 + (i // 4) * (BOX_H + 8)))
+    children += [
         (STR_CREDIT, 4, 170),
         (STR_VERSION, 4, 184),
     ]
@@ -120,11 +128,15 @@ def main():
     objs.append(font_attr(FONT_SMALL, SILVER, F6X8))
     objs.append(font_attr(FONT_DESIG, BLACK, F16X16))
     objs.append(font_attr(FONT_TEXT, WHITE, F6X8))
+    objs.append(font_attr(FONT_BOX, BLACK, F12X16))
     objs.append(out_string(STR_TITLE, 192, 14, BLACK, FONT_TITLE, F8X12, title))
     objs.append(out_string(STR_HELP1, 192, 10, BLACK, FONT_TEXT, F6X8, help1))
     objs.append(out_string(STR_HELP2, 192, 10, BLACK, FONT_TEXT, F6X8, help2))
     objs.append(out_string(STR_CREDIT, 192, 10, BLACK, FONT_SMALL, F6X8, credit))
     objs.append(out_string(STR_VERSION, 192, 10, BLACK, FONT_SMALL, F6X8, version))
+    for i in range(NUM_INPUTS):
+        objs.append(out_string(STATE_BASE + i, BOX_W, BOX_H, GREY, FONT_BOX, F12X16, f"B{i + 1}".encode(),
+                               JUSTIFY_CENTER, transparent=False))
 
     # 8 AUX bemenet (Boolean, momentary) + jelölők
     for i in range(NUM_INPUTS):
@@ -147,6 +159,10 @@ def main():
         f"#define AUXN_POOL_FW \"{ver}\"",
         f"#define AUXN_AUX_BASE {AUX_BASE}      // B1..B8 = {AUX_BASE}..{AUX_BASE + NUM_INPUTS - 1} (állandó!)",
         f"#define AUXN_NUM_INPUTS {NUM_INPUTS}",
+        f"#define AUXN_STATE_BASE {STATE_BASE}   // B1..B8 élő állapot mezők a VT maszkon (háttérszín)",
+        f"#define AUXN_COL_IDLE {GREY}       // nincs hozzárendelve",
+        f"#define AUXN_COL_ASSIGNED {GREEN}   // hozzárendelve (a VT engedélyezte)",
+        f"#define AUXN_COL_PRESSED {YELLOW}   // lenyomva / tartva",
         "",
         f"static const uint8_t AUXN_POOL[{len(pool)}] = {{",
         *lines,
