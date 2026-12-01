@@ -3,6 +3,7 @@
 #include <WebServer.h>
 #include <Update.h>
 #include "config.h"
+#include "esp_wifi.h"
 #include "soc/soc.h"
 #include "soc/rtc_cntl_reg.h"
 
@@ -124,10 +125,55 @@ static void onWifiEvent(arduino_event_id_t ev, arduino_event_info_t info) {
   }
 }
 
-void otaStart(bool open) {
+// Hálózat beállítása (hibakereséshez a képernyőről váltható, újraégetés nélkül):
+//  0 = WPA2 (Arduino alap), 1 = WPA/WPA2 kompatibilis (PMF tiltva, TKIP+CCMP), 2 = nyílt
+static const wifi_power_t kPower[3] = {WIFI_POWER_5dBm, WIFI_POWER_11dBm, WIFI_POWER_19_5dBm};
+static bool applyNet() {
+  const bool open = s_st.netMode == 2;
+  s_st.open = open;
+  snprintf(s_st.pass, sizeof(s_st.pass), "%s", open ? "" : OTA_PASS);
+  bool ok = WiFi.softAP(s_st.ssid, open ? nullptr : s_st.pass, 6, 0, 2);
+  if (ok && s_st.netMode == 1) {
+    wifi_config_t c;
+    if (esp_wifi_get_config(WIFI_IF_AP, &c) == ESP_OK) {
+      c.ap.authmode = WIFI_AUTH_WPA_WPA2_PSK;
+      c.ap.pairwise_cipher = WIFI_CIPHER_TYPE_TKIP_CCMP;
+      c.ap.pmf_cfg.capable = false;
+      c.ap.pmf_cfg.required = false;
+      ok = esp_wifi_set_config(WIFI_IF_AP, &c) == ESP_OK;
+    }
+  }
+  delay(50);
+  WiFi.setTxPower(kPower[s_st.powerIdx % 3]);
+  Serial.printf("[OTA] hálózat: %s, adás %s%s\n", otaNetText(s_st.netMode, true), otaPowerText(s_st.powerIdx),
+                ok ? "" : "  (HIBA)");
+  return ok;
+}
+
+const char* otaNetText(uint8_t m, bool hu) {
+  switch (m) {
+    case 0: return "WPA2";
+    case 1: return hu ? "WPA/WPA2 komp." : "WPA/WPA2 compat";
+    default: return hu ? "nyílt" : "open";
+  }
+}
+const char* otaPowerText(uint8_t i) {
+  static const char* t[3] = {"5 dBm", "11 dBm", "19.5 dBm"};
+  return t[i % 3];
+}
+
+void otaSetNet(uint8_t mode, uint8_t powerIdx) {
+  if (!s_srv || s_st.state == OtaState::Receiving) return;
+  s_st.netMode = mode % 3;
+  s_st.powerIdx = powerIdx % 3;
+  applyNet();
+}
+
+void otaStart(uint8_t netMode, uint8_t powerIdx) {
   if (s_srv) return;
   s_st = OtaStatus();
-  s_st.open = open;
+  s_st.netMode = netMode % 3;
+  s_st.powerIdx = powerIdx % 3;
   // A jelszóhiba oka tipikusan nem a jelszó, hanem a WPA2 kézfogás elakadása:
   // - a korábbi (NVS-ben tárolt) WiFi beállítás ne zavarjon -> persistent(false), tiszta indulás
   // - a CYD lap 3,3 V-os stabilizátora az adás csúcsainál beeshet -> kisebb adóteljesítmény
@@ -154,11 +200,8 @@ void otaStart(bool open) {
   uint8_t mac[6];
   WiFi.softAPmacAddress(mac);
   snprintf(s_st.ssid, sizeof(s_st.ssid), "AUXN-Joy-%02X%02X", mac[4], mac[5]);
-  snprintf(s_st.pass, sizeof(s_st.pass), "%s", open ? "" : OTA_PASS);
   WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
-  bool ok = WiFi.softAP(s_st.ssid, open ? nullptr : s_st.pass, 6, 0, 2);
-  delay(100);
-  WiFi.setTxPower(WIFI_POWER_5dBm);   // a telefon közel van, ennyi bőven elég
+  bool ok = applyNet();
   if (!ok) fail("softAP start failed");
   s_srv = new WebServer(80);
   s_srv->on("/", HTTP_GET, handleRoot);
@@ -167,17 +210,8 @@ void otaStart(bool open) {
   s_srv->begin();
   if (ok) s_st.state = OtaState::Ready;
   s_st.lastActivityMs = millis();
-  Serial.printf("[OTA] WiFi BE: %s / %s, csatorna 6, http://%s\n", s_st.ssid, open ? "(nyílt, jelszó nélkül)" : s_st.pass,
+  Serial.printf("[OTA] WiFi BE: %s / %s, csatorna 6, http://%s\n", s_st.ssid, s_st.open ? "(nyílt, jelszó nélkül)" : s_st.pass,
                 WiFi.softAPIP().toString().c_str());
-}
-
-void otaSetOpen(bool open) {
-  if (!s_srv || s_st.state == OtaState::Receiving) return;
-  s_st.open = open;
-  snprintf(s_st.pass, sizeof(s_st.pass), "%s", open ? "" : OTA_PASS);
-  bool ok = WiFi.softAP(s_st.ssid, open ? nullptr : s_st.pass, 6, 0, 2);
-  WiFi.setTxPower(WIFI_POWER_5dBm);
-  Serial.printf("[OTA] hálózat: %s%s\n", open ? "nyílt" : "jelszavas", ok ? "" : "  (softAP HIBA)");
 }
 
 void otaStop() {

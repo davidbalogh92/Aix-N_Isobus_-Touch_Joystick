@@ -902,15 +902,17 @@ static void showOta() {
   // háttérvilágítás lejjebb: kevesebb áram a WiFi adás mellett (a tápfesz esés ellen)
   const uint8_t briWas = lcd.getBrightness();
   lcd.setBrightness(briWas > 70 ? 70 : briWas);
-  bool openNet = false;
+  uint8_t netMode = 1, powerIdx = 1;   // WPA/WPA2 kompatibilis, 11 dBm
   s_otaMarker = OTA_MARK;
-  otaStart(openNet);
+  otaStart(netMode, powerIdx);
   const OtaStatus& st = otaStatus();
 
   const int16_t gap = 6, bh = (SH() >= 400) ? 52 : 40;
-  const int16_t halfW = (SW() - 3 * gap) / 2;
-  KeyRect cancel = {gap, (int16_t)(SH() - bh - gap), halfW, bh};
-  KeyRect openBtn = {(int16_t)(2 * gap + halfW), (int16_t)(SH() - bh - gap), halfW, bh};
+  const int16_t bw = (SW() - 4 * gap) / 3;
+  const int16_t by = SH() - bh - gap;
+  KeyRect cancel = {gap, by, bw, bh};
+  KeyRect netBtn = {(int16_t)(2 * gap + bw), by, bw, bh};
+  KeyRect pwrBtn = {(int16_t)(3 * gap + 2 * bw), by, bw, bh};
   const bool port = SH() > SW();
   int16_t qrSize = port ? 150 : 120;
   int16_t qrX = port ? (SW() - qrSize) / 2 : SW() - qrSize - 10;
@@ -919,13 +921,18 @@ static void showOta() {
   auto drawAll = [&]() {
     lcd.fillScreen(C_BG);
     drawHeader(tr("Firmware update (WiFi)", "Firmware frissítés (WiFi)"), "v" FW_VERSION);
-    lcd.fillRoundRect(cancel.x, cancel.y, cancel.w, cancel.h, 8, RGB565(70, 50, 50));
-    drawFit(tr("Cancel (hold 1 s)", "Mégse (tartsd 1 mp)"), cancel.x + cancel.w / 2, cancel.y + bh / 2, cancel.w - 8,
-            C_WHITE, RGB565(70, 50, 50));
-    const uint16_t ob = RGB565(45, 60, 80);
-    lcd.fillRoundRect(openBtn.x, openBtn.y, openBtn.w, openBtn.h, 8, ob);
-    drawFit(openNet ? tr("Password (hold)", "Jelszóval (tartsd)") : tr("No password (hold)", "Jelszó nélk. (tartsd)"),
-            openBtn.x + openBtn.w / 2, openBtn.y + bh / 2, openBtn.w - 8, C_WHITE, ob);
+    // mindhárom gomb 1 mp tartásra működik (a WiFi zavar fantom érintést okozhat)
+    auto btn2 = [&](const KeyRect& r, uint16_t bg, const char* l1, const char* l2) {
+      lcd.fillRoundRect(r.x, r.y, r.w, r.h, 8, bg);
+      drawFit(l1, r.x + r.w / 2, r.y + bh / 2 - 9, r.w - 6, C_WHITE, bg);
+      drawCentered(l2, r.x + r.w / 2, r.y + bh / 2 + 11, font_hu13, C_DIM, bg);
+    };
+    char nl[24], pl[24];
+    snprintf(nl, sizeof(nl), "%s", otaNetText(netMode, isHu()));
+    snprintf(pl, sizeof(pl), "%s", otaPowerText(powerIdx));
+    btn2(cancel, RGB565(70, 50, 50), tr("Cancel", "Mégse"), tr("hold 1 s", "tartsd 1 mp"));
+    btn2(netBtn, RGB565(45, 60, 80), nl, tr("network (hold)", "hálózat (tartsd)"));
+    btn2(pwrBtn, RGB565(45, 60, 80), pl, tr("TX power (hold)", "adás (tartsd)"));
 
     // szöveg + QR (WiFi csatlakozás)
     char wifiQr[80];
@@ -995,7 +1002,8 @@ static void showOta() {
       int8_t btn = -1;
       if (tf.pressed() && !tf.blocked() && st.state != OtaState::Receiving) {
         if (layoutHitTest(&cancel, 1, tf.x(), tf.y(), 0) == 0) btn = 0;
-        else if (layoutHitTest(&openBtn, 1, tf.x(), tf.y(), 0) == 0) btn = 1;
+        else if (layoutHitTest(&netBtn, 1, tf.x(), tf.y(), 0) == 0) btn = 1;
+        else if (layoutHitTest(&pwrBtn, 1, tf.x(), tf.y(), 0) == 0) btn = 2;
       }
       if (btn != holdBtn) { holdBtn = btn; holdSince = now; holdFired = false; }
       if (btn >= 0 && !holdFired && now - holdSince >= 1000) {
@@ -1005,9 +1013,10 @@ static void showOta() {
           exitReq = true;
           snprintf(exitWhy, sizeof(exitWhy), "%s %d,%d", tr("touch", "érintés"), tf.x(), tf.y());
         } else {
-          // jelszavas <-> nyílt hálózat váltás (a telefonon a régi hálózatot "elfelejteni" érdemes)
-          openNet = !openNet;
-          otaSetOpen(openNet);
+          // hálózat (WPA2 / WPA/WPA2 komp. / nyílt) vagy adóteljesítmény léptetése, a webszerver fut tovább
+          if (btn == 1) netMode = (netMode + 1) % 3;
+          else powerIdx = (powerIdx + 1) % 3;
+          otaSetNet(netMode, powerIdx);
           drawAll();
           lastState = OtaState::Off;
         }
