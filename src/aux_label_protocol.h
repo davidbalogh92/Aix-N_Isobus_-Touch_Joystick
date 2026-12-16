@@ -18,7 +18,7 @@
  *  bájt 1   a bemeneti eszköz (joystick) forráscíme
  *  bájt 2-3 a bemenet objektum-azonosítója (a joystick poolja szerint, pl. 200..207)
  *  bájt 4-5 katalógus-azonosító (AUXL_CAT_*), CLEAR-nél 0
- *  bájt 6   jelzők (AUXL_FLAG_*)
+ *  bájt 6   jelzők (AUXL_FLAG_*), felső 4 bit: a küldő gép ikonkészlete (AUXL_ICONSET_*)
  *  bájt 7   állapot: 0 = ki, 1 = be, AUXL_STATE_NONE = nincs (nem kapcsoló jellegű funkció)
  *
  * Időzítés (gép): a teljes lista AUXL_REFRESH_MS időnként (lassú körben, hogy a később bekapcsolt joystick is
@@ -48,6 +48,18 @@ extern "C" {
 
 #define AUXL_FLAG_HOLD 0x01u   /* tartásos (nyomva tartás alatt működik / ismétel) */
 #define AUXL_FLAG_TOGGLE 0x02u /* kapcsoló: a 7. bájt be/ki állapotot hordoz */
+
+/* Ikonkészlet (a 6. bájt felső 4 bitje): a közös funkciók (1..49) számát több gép is küldi, de mindegyiknek
+ * saját ikonja van a VT-n – a joystick ez alapján rajzolja a küldő gép ikonját. A gépfüggő tartományok
+ * (50..) ikonja úgyis egyértelmű. 0 = alap (vetőgép V2 ikonok; a régi, ezt nem küldő gépek is ezt kapják),
+ * a régi joystick a felső biteket figyelmen kívül hagyja – visszafelé kompatibilis. */
+#define AUXL_FLAG_ICONSET_MASK 0xF0u
+#define AUXL_FLAG_ICONSET_SHIFT 4u
+#define AUXL_ICONSET_DEFAULT 0u /* vetőgép V2 / alap */
+#define AUXL_ICONSET_SPRAYER 1u /* permetező (folyadékkijuttató) */
+#define AUXL_ICONSET_SPREADER 2u /* szóró */
+#define AUXL_ICONSET_FLAGS(set) ((uint8_t)(((set) << AUXL_FLAG_ICONSET_SHIFT) & AUXL_FLAG_ICONSET_MASK))
+#define AUXL_ICONSET_OF(flags) ((uint8_t)(((flags) & AUXL_FLAG_ICONSET_MASK) >> AUXL_FLAG_ICONSET_SHIFT))
 
 #define AUXL_STATE_OFF 0x00u
 #define AUXL_STATE_ON 0x01u

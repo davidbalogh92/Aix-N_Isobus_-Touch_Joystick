@@ -297,7 +297,9 @@ static void drawAuxTile(const KeyRect& r, uint8_t i, bool on, const AuxnLabel& l
   if (e) {
     int icx = r.x + r.w / 2, icy = r.y + iconH / 2 + (label ? 3 : 0);
     // a gép eredeti ikonja (ugyanaz, mint a VT-n), ha van és elfér; be/ki változat az állapot szerint
-    uint8_t bmp = (toggle && lb.state == AUXL_STATE_ON) ? e->bmpOn : e->bmpOff;
+    uint8_t bOff, bOn;
+    auxIconFor(*e, AUXL_ICONSET_OF(lb.flags), bOff, bOn);   // a küldő gép saját ikonja (permetező / vetőgép)
+    uint8_t bmp = (toggle && lb.state == AUXL_STATE_ON) ? bOn : bOff;
     static uint16_t buf[AUX_BMP_SIZE * AUX_BMP_SIZE];
     const int bs = AUX_BMP_SIZE;
     if (bmp != AUX_BMP_NONE && iconH >= bs - 6 && r.w >= bs + 8 && auxBmpDecode(bmp, buf, fill)) {

@@ -46,6 +46,12 @@ ICONS = [  # (C név, fájl)
     ("PS_NOZ_AUTO", "permetezo/softkey_noz_auto"),
     ("PS_DROP_PLUS", "permetezo/softkey_drop_plus"), ("PS_DROP_MINUS", "permetezo/softkey_drop_minus"),
     ("PS_MODE_AUTO", "permetezo/softkey_mode_auto"), ("PS_MODE_MANUAL", "permetezo/softkey_mode_manual"),
+    # a közös funkciók permetezős ikonjai (AUXL_ICONSET_SPRAYER)
+    ("PS_MASTER_ON", "permetezo/softkey_master_on"), ("PS_MASTER_OFF", "permetezo/softkey_master_off"),
+    ("PS_RATE_PLUS", "permetezo/softkey_rate_plus"), ("PS_RATE_MINUS", "permetezo/softkey_rate_minus"),
+    ("PS_RATE_RESET", "permetezo/softkey_rate_reset"), ("PS_SEC_AUTO", "permetezo/softkey_sec_auto"),
+    ("PS_LIGHT_ON", "permetezo/softkey_light_on"), ("PS_LIGHT_OFF", "permetezo/softkey_light_off"),
+    ("PS_ACK", "permetezo/softkey_ack"),
 ] + [(f"HY_{n.upper()}", f"permetezo/hydro/{n}") for n in (
     "lift_up", "lift_down", "tilt_left", "tilt_right", "wingl_up", "wingl_down", "wingr_up", "wingr_down",
     "lock_lock", "lock_unlock", "drawbar_left", "drawbar_right", "aux1_a", "aux1_b", "aux2_a", "aux2_b",

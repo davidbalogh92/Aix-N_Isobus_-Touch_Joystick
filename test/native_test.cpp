@@ -366,6 +366,28 @@ static void test_aux_labels() {
     const AuxCatEntry* e = auxCatalog(c);
     CHECK((e->bmpOff == AUX_BMP_NONE || e->bmpOff < AUX_BMP_COUNT) && (e->bmpOn == AUX_BMP_NONE || e->bmpOn < AUX_BMP_COUNT));
   }
+  // ikonkészlet: a közös funkció a küldő gép saját ikonját kapja; alap (0) = a katalógusé (régi gépek)
+  {
+    uint8_t f = AUXL_FLAG_TOGGLE | AUXL_ICONSET_FLAGS(AUXL_ICONSET_SPRAYER);
+    CHECK(AUXL_ICONSET_OF(f) == AUXL_ICONSET_SPRAYER && (f & AUXL_FLAG_TOGGLE) && !(f & AUXL_FLAG_HOLD));
+    uint8_t off, on;
+    auxIconFor(*auxCatalog(AUXL_CAT_RATE_PLUS), AUXL_ICONSET_SPRAYER, off, on);
+    CHECK(off == PS_RATE_PLUS && on == PS_RATE_PLUS);
+    auxIconFor(*auxCatalog(AUXL_CAT_RATE_PLUS), AUXL_ICONSET_DEFAULT, off, on);
+    CHECK(off == VG_RATE_PLUS);
+    auxIconFor(*auxCatalog(AUXL_CAT_MASTER), AUXL_ICONSET_SPRAYER, off, on);
+    CHECK(off == PS_MASTER_OFF && on == PS_MASTER_ON);
+    auxIconFor(*auxCatalog(AUXL_CAT_LAMP1), AUXL_ICONSET_SPRAYER, off, on);
+    CHECK(off == PS_LIGHT_OFF && on == PS_LIGHT_ON);
+    auxIconFor(*auxCatalog(AUXL_CAT_METER1), AUXL_ICONSET_SPRAYER, off, on);   // nincs felülírás: a katalógusé
+    CHECK(off == VG_METER1_OFF && on == VG_METER1_ON);
+    auxIconFor(*auxCatalog(AUXL_CAT_RATE_MINUS), 9, off, on);                    // ismeretlen készlet: alap
+    CHECK(off == VG_RATE_MINUS);
+    for (uint16_t c : cats) {   // minden közös funkció permetezős ikonja létező bitmap
+      auxIconFor(*auxCatalog(c), AUXL_ICONSET_SPRAYER, off, on);
+      CHECK((off == AUX_BMP_NONE || off < AUX_BMP_COUNT) && (on == AUX_BMP_NONE || on < AUX_BMP_COUNT));
+    }
+  }
   CHECK(auxBlend565(0xFFFF, 0x0000, 255) == 0xFFFF && auxBlend565(0xFFFF, 0x1234, 0) == 0x1234);
 }
 

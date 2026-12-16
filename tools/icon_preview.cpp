@@ -200,7 +200,7 @@ static void renderPicker(int W, int H, int group, uint8_t current, int slotB, ui
 }
 
 // AUX-N mód: a gép címkéi a gombokon (aux_catalog.h), mint a firmware drawAuxTile()-ja
-struct PLabel { uint16_t cat; uint8_t state; };
+struct PLabel { uint16_t cat; uint8_t state; uint8_t set; };
 static void renderAuxN(int W, int H, const PLabel lb[8], int pressed) {
   const int statusH = 30;
   Mock g(W, H);
@@ -225,7 +225,9 @@ static void renderAuxN(int W, int H, const PLabel lb[8], int pressed) {
     int sz = (int)(std::min((int)r[i].w, iconH) * 0.70f);
     MIconColors k = kOn(); k.bg = fill;
     int icx = r[i].x + r[i].w / 2, icy = r[i].y + iconH / 2 + 3;
-    uint8_t bmp = (toggle && lb[i].state == 1) ? e->bmpOn : e->bmpOff;
+    uint8_t bOff, bOn;
+    auxIconFor(*e, lb[i].set, bOff, bOn);
+    uint8_t bmp = (toggle && lb[i].state == 1) ? bOn : bOff;
     static uint16_t buf[AUX_BMP_SIZE * AUX_BMP_SIZE];
     if (bmp != AUX_BMP_NONE && auxBmpDecode(bmp, buf, fill)) {
       for (int y = 0; y < AUX_BMP_SIZE; y++)
@@ -271,12 +273,12 @@ int main(int argc, char** argv) {
   renderAuxN(320, 480, s2, -1);
   if (!auxOnly) return 0;
   // AUX-N: permetező címkék és a hidraulikamodul funkciói
-  const PLabel p1[8] = {{AUXL_CAT_MASTER, 1}, {AUXL_CAT_MANUAL_AUTO, 1}, {AUXL_CAT_SECTION1, 1},
-                        {AUXL_CAT_SECTION1 + 1, 0}, {AUXL_CAT_SEC_L_CLOSE, 0xFF}, {AUXL_CAT_SEC_R_CLOSE, 0xFF},
-                        {AUXL_CAT_EDGE_L, 1}, {AUXL_CAT_SECTION16, 0}};
-  const PLabel p2[8] = {{AUXL_CAT_HYD_LIFT_UP, 0xFF}, {AUXL_CAT_HYD_LIFT_DOWN, 0xFF}, {AUXL_CAT_HYD_FOLD_OPEN, 0xFF},
-                        {AUXL_CAT_HYD_FOLD_CLOSE, 0xFF}, {AUXL_CAT_HYD_TILT_LEFT, 0xFF}, {AUXL_CAT_HYD_TILT_RIGHT, 0xFF},
-                        {AUXL_CAT_HYD_FOLD1_OPEN, 0xFF}, {AUXL_CAT_HYD_DRAWBAR_LEFT, 0xFF}};
+  const PLabel p1[8] = {{AUXL_CAT_SECTION1, 1, AUXL_ICONSET_SPRAYER}, {AUXL_CAT_SECTION1 + 1, 1, AUXL_ICONSET_SPRAYER}, {AUXL_CAT_SECTION1 + 2, 1, AUXL_ICONSET_SPRAYER},
+                        {AUXL_CAT_EDGE_L, 0, AUXL_ICONSET_SPRAYER}, {AUXL_CAT_RATE_PLUS, 0xFF, AUXL_ICONSET_SPRAYER}, {AUXL_CAT_RATE_100, 0xFF, AUXL_ICONSET_SPRAYER},
+                        {AUXL_CAT_RATE_MINUS, 0xFF, AUXL_ICONSET_SPRAYER}, {AUXL_CAT_MASTER, 1, AUXL_ICONSET_SPRAYER}};
+  const PLabel p2[8] = {{AUXL_CAT_HYD_LIFT_UP, 0xFF, AUXL_ICONSET_SPRAYER}, {AUXL_CAT_HYD_LIFT_DOWN, 0xFF, AUXL_ICONSET_SPRAYER}, {AUXL_CAT_HYD_FOLD_OPEN, 0xFF, AUXL_ICONSET_SPRAYER},
+                        {AUXL_CAT_HYD_FOLD_CLOSE, 0xFF, AUXL_ICONSET_SPRAYER}, {AUXL_CAT_HYD_TILT_LEFT, 0xFF, AUXL_ICONSET_SPRAYER}, {AUXL_CAT_HYD_TILT_RIGHT, 0xFF, AUXL_ICONSET_SPRAYER},
+                        {AUXL_CAT_HYD_FOLD1_OPEN, 0xFF, AUXL_ICONSET_SPRAYER}, {AUXL_CAT_HYD_DRAWBAR_LEFT, 0xFF, AUXL_ICONSET_SPRAYER}};
   renderAuxN(320, 480, p1, -1);
   renderAuxN(320, 480, p2, 2);
   return 0;

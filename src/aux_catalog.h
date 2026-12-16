@@ -21,6 +21,11 @@ struct AuxCatEntry {
 // a saját vektoros MIcon rajz megy.
 #define AUXC_NB AUX_BMP_NONE
 
+// A gép ikonkészlete szerinti ikon (AUXL_ICONSET_*, a címke jelzőinek felső bitjei): a közös funkciókat
+// (1..49) több gép is küldi, mindegyik a saját VT-ikonjával. Ha a készletben nincs külön, a katalógusé marad.
+struct AuxIconOverride { uint8_t set; uint16_t cat; uint8_t bmpOff, bmpOn; };
+inline void auxIconFor(const struct AuxCatEntry& e, uint8_t set, uint8_t& bmpOff, uint8_t& bmpOn);
+
 inline const AuxCatEntry* auxCatalog(uint16_t cat) {
   static const AuxCatEntry T[] = {
     {AUXL_CAT_MASTER,      MIcon::Power,      nullptr, "Be/ki",         "On/off",       VG_MASTER_OFF, VG_MASTER_ON, false},
@@ -87,3 +92,24 @@ inline const AuxCatEntry* auxCatalog(uint16_t cat) {
   return nullptr;
 }
 #undef AUXC_NB
+
+inline void auxIconFor(const AuxCatEntry& e, uint8_t set, uint8_t& bmpOff, uint8_t& bmpOn) {
+  static const AuxIconOverride T[] = {
+    {AUXL_ICONSET_SPRAYER, AUXL_CAT_MASTER,     PS_MASTER_OFF, PS_MASTER_ON},
+    {AUXL_ICONSET_SPRAYER, AUXL_CAT_RATE_PLUS,  PS_RATE_PLUS,  PS_RATE_PLUS},
+    {AUXL_ICONSET_SPRAYER, AUXL_CAT_RATE_MINUS, PS_RATE_MINUS, PS_RATE_MINUS},
+    {AUXL_ICONSET_SPRAYER, AUXL_CAT_RATE_100,   PS_RATE_RESET, PS_RATE_RESET},
+    {AUXL_ICONSET_SPRAYER, AUXL_CAT_SEC_AUTO,   PS_SEC_AUTO,   PS_SEC_AUTO},
+    {AUXL_ICONSET_SPRAYER, AUXL_CAT_LAMP1,      PS_LIGHT_OFF,  PS_LIGHT_ON},
+    {AUXL_ICONSET_SPRAYER, AUXL_CAT_ACK,        PS_ACK,        PS_ACK},
+  };
+  bmpOff = e.bmpOff;
+  bmpOn = e.bmpOn;
+  if (set == AUXL_ICONSET_DEFAULT) return;
+  for (const auto& o : T)
+    if (o.set == set && o.cat == e.cat) {
+      bmpOff = o.bmpOff;
+      bmpOn = o.bmpOn;
+      return;
+    }
+}
