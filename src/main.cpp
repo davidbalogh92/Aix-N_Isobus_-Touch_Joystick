@@ -304,6 +304,9 @@ static void drawAuxTile(const KeyRect& r, uint8_t i, bool on, const AuxnLabel& l
       int by = icy - bs / 2;
       if (by < r.y + 3) by = r.y + 3;
       lcd.pushImage(icx - bs / 2, by, bs, bs, (const lgfx::rgb565_t*)buf);
+      // szám a bitmap fehér mezőjébe (permetező szakasz-ikon: 128-as rajzon a mező x 16..112, y 8..70)
+      if (e->bmpBadge && e->badge)
+        drawCentered(e->badge, icx, by + bs * 39 / 128, font_hu22, RGB565(30, 91, 216), C_WHITE);
     } else {
       MIconColors k{C_WHITE, C_IBLUE, C_IGREEN, fill, C_IAUTO};
       int sz = (int)((r.w < iconH ? r.w : iconH) * 0.70f);

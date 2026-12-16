@@ -1,5 +1,6 @@
 // Natív (PC) tesztek a hardverfüggetlen részekhez.
 // Futtatás:  g++ -std=c++17 -Isrc test/native_test.cpp src/keys.cpp src/muller_out.cpp -o /tmp/t && /tmp/t
+#include <cstdlib>
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -290,11 +291,27 @@ static void test_aux_labels() {
   const uint16_t cats[] = {AUXL_CAT_MASTER, AUXL_CAT_RATE_PLUS, AUXL_CAT_RATE_MINUS, AUXL_CAT_RATE_100, AUXL_CAT_SEC_AUTO,
                            AUXL_CAT_LAMP1, AUXL_CAT_LAMP2, AUXL_CAT_ACK, AUXL_CAT_MANUAL_AUTO, AUXL_CAT_SPREAD,
                            AUXL_CAT_BORDER, AUXL_CAT_METER1, AUXL_CAT_METER2, AUXL_CAT_CRANK, AUXL_CAT_MARKER,
-                           AUXL_CAT_FAN_REV};
+                           AUXL_CAT_FAN_REV,
+                           // permetező
+                           AUXL_CAT_SEC_L_CLOSE, AUXL_CAT_SEC_L_OPEN, AUXL_CAT_SEC_R_OPEN, AUXL_CAT_SEC_R_CLOSE,
+                           AUXL_CAT_SEC_ALL, AUXL_CAT_EDGE_L, AUXL_CAT_EDGE_R, AUXL_CAT_NOZ_AUTO, AUXL_CAT_DROP_PLUS,
+                           AUXL_CAT_DROP_MINUS};
   for (uint16_t c : cats) {
     const AuxCatEntry* e = auxCatalog(c);
     CHECK(e && e->icon != MIcon::None && e->hu[0] && e->en[0]);
   }
+  // permetező szakaszok 1..16: közös bitmap, a szám a mezőbe kerül
+  for (uint16_t c = AUXL_CAT_SECTION1; c <= AUXL_CAT_SECTION16; c++) {
+    const AuxCatEntry* e = auxCatalog(c);
+    CHECK(e && e->bmpBadge && e->badge && atoi(e->badge) == c - AUXL_CAT_SECTION1 + 1 && e->bmpOff == PS_SEC);
+  }
+  // hidraulika 200..225: mind megvan, saját ikonnal
+  for (uint16_t c = AUXL_CAT_HYD_LIFT_UP; c <= AUXL_CAT_HYD_FOLD_CLOSE; c++) {
+    const AuxCatEntry* e = auxCatalog(c);
+    CHECK(e && e->bmpOff != AUX_BMP_NONE && e->bmpOff < AUX_BMP_COUNT && !e->bmpBadge);
+  }
+  // a régi bejegyzések nem kaptak véletlenül szám-a-mezőbe jelzőt
+  CHECK(!auxCatalog(AUXL_CAT_LAMP1)->bmpBadge && !auxCatalog(AUXL_CAT_METER2)->bmpBadge);
   CHECK(auxCatalog(AUXL_CAT_NONE) == nullptr && auxCatalog(9999) == nullptr);
   // az eredeti ikonok (RLE) hibátlanul kibonthatók, és nem üresek
   static uint16_t buf[AUX_BMP_SIZE * AUX_BMP_SIZE];

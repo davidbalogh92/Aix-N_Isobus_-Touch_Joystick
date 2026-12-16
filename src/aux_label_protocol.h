@@ -2,7 +2,7 @@
  * aux_label_protocol.h – AUX-N funkció címkék: gépvezérlő -> AUX-N bemeneti eszköz (Touch Joystick)
  *
  * HITELES PÉLDÁNY: github.com/davidbalogh92/Aix-N_Isobus_-Touch_Joystick, src/aux_label_protocol.h
- * A gépvezérlők (vetőgép V2, szóró, permetező) változtatás nélkül veszik át.
+ * A gépvezérlők (vetőgép V2: protocol/, szóró, permetező: protocol/) változtatás nélkül veszik át.
  * Terv: Touch Joystick docs/TERV_aux_ikonok.md
  *
  * Miért kell: az AUX-N hozzárendelést (Auxiliary Assignment Type 2) a terminál a GÉPNEK küldi, a funkció
@@ -58,7 +58,8 @@ extern "C" {
 
 /* ------------------------------------------------------------------------ */
 /* Közös katalógus. A szám soha nem változhat, csak új jöhet hozzá.          */
-/* Közös 1..49, szóró 50..99, vetőgép 100..149, permetező 150..199.           */
+/* Közös 1..49, szóró 50..99, vetőgép 100..149, permetező 150..199,           */
+/* hidraulika (permetező hidraulikamodul, később más gép is) 200..249.        */
 /* ------------------------------------------------------------------------ */
 enum {
     AUXL_CAT_NONE = 0,
@@ -80,7 +81,47 @@ enum {
     AUXL_CAT_METER2 = 101,    /* 2. adagoló be/ki */
     AUXL_CAT_CRANK = 102,     /* leforgatás (nyomva tartva) */
     AUXL_CAT_MARKER = 103,    /* hidraulika: nyomjelző / egyéb (szelep) */
-    AUXL_CAT_FAN_REV = 104    /* hűtő / ventilátor visszafúvás */
+    AUXL_CAT_FAN_REV = 104,   /* hűtő / ventilátor visszafúvás */
+    /* permetező (folyadékkijuttató) */
+    AUXL_CAT_SEC_L_CLOSE = 150,  /* szakasz zár balról (sorban) */
+    AUXL_CAT_SEC_L_OPEN = 151,   /* szakasz nyit balról */
+    AUXL_CAT_SEC_R_OPEN = 152,   /* szakasz nyit jobbról */
+    AUXL_CAT_SEC_R_CLOSE = 153,  /* szakasz zár jobbról */
+    AUXL_CAT_SEC_ALL = 154,      /* minden szakasz be/ki */
+    AUXL_CAT_EDGE_L = 155,       /* bal szélső fúvóka be/ki */
+    AUXL_CAT_EDGE_R = 156,       /* jobb szélső fúvóka be/ki */
+    AUXL_CAT_NOZ_AUTO = 157,     /* fúvókaváltás automata be/ki */
+    AUXL_CAT_DROP_PLUS = 158,    /* cseppméret + (nagyobb fúvóka) */
+    AUXL_CAT_DROP_MINUS = 159,   /* cseppméret - */
+    AUXL_CAT_SECTION1 = 160,     /* n. szakasz be/ki: AUXL_CAT_SECTION1 + (n - 1), n = 1..16 */
+    AUXL_CAT_SECTION16 = 175,
+    /* hidraulika (nyomva tartásos): parancsonként két irány */
+    AUXL_CAT_HYD_LIFT_UP = 200,
+    AUXL_CAT_HYD_LIFT_DOWN = 201,
+    AUXL_CAT_HYD_TILT_LEFT = 202,
+    AUXL_CAT_HYD_TILT_RIGHT = 203,
+    AUXL_CAT_HYD_WINGL_UP = 204,
+    AUXL_CAT_HYD_WINGL_DOWN = 205,
+    AUXL_CAT_HYD_WINGR_UP = 206,
+    AUXL_CAT_HYD_WINGR_DOWN = 207,
+    AUXL_CAT_HYD_LOCK = 208,
+    AUXL_CAT_HYD_UNLOCK = 209,
+    AUXL_CAT_HYD_DRAWBAR_LEFT = 210,
+    AUXL_CAT_HYD_DRAWBAR_RIGHT = 211,
+    AUXL_CAT_HYD_AUX1_A = 212,
+    AUXL_CAT_HYD_AUX1_B = 213,
+    AUXL_CAT_HYD_AUX2_A = 214,
+    AUXL_CAT_HYD_AUX2_B = 215,
+    AUXL_CAT_HYD_FOLD1_OPEN = 216, /* n. nyitószelep: OPEN = 216 + 2 * (n - 1), CLOSE = OPEN + 1, n = 1..4 */
+    AUXL_CAT_HYD_FOLD1_CLOSE = 217,
+    AUXL_CAT_HYD_FOLD2_OPEN = 218,
+    AUXL_CAT_HYD_FOLD2_CLOSE = 219,
+    AUXL_CAT_HYD_FOLD3_OPEN = 220,
+    AUXL_CAT_HYD_FOLD3_CLOSE = 221,
+    AUXL_CAT_HYD_FOLD4_OPEN = 222,
+    AUXL_CAT_HYD_FOLD4_CLOSE = 223,
+    AUXL_CAT_HYD_FOLD_OPEN = 224,  /* teljes keret nyitás (sorrend szerint) */
+    AUXL_CAT_HYD_FOLD_CLOSE = 225  /* teljes keret csukás */
 };
 
 typedef struct {

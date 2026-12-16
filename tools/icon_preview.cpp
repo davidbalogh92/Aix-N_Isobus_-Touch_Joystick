@@ -231,6 +231,8 @@ static void renderAuxN(int W, int H, const PLabel lb[8], int pressed) {
       for (int y = 0; y < AUX_BMP_SIZE; y++)
         for (int x = 0; x < AUX_BMP_SIZE; x++)
           g.set(icx - AUX_BMP_SIZE / 2 + x, icy - AUX_BMP_SIZE / 2 + y, buf[y * AUX_BMP_SIZE + x]);
+      if (e->bmpBadge && e->badge)
+        g.textSz(e->badge, icx, icy - AUX_BMP_SIZE / 2 + AUX_BMP_SIZE * 39 / 128, 22, RGB565(30, 91, 216), C_WHITE);
     } else {
       drawMullerIcon(g, e->icon, icx, icy, sz, k);
       if (e->badge) g.textSz(e->badge, icx + sz / 2 + 4, icy + sz / 2 - 4, 16, C_WHITE, fill);
@@ -243,7 +245,8 @@ static void renderAuxN(int W, int H, const PLabel lb[8], int pressed) {
   emit(g);
 }
 
-int main() {
+int main(int argc, char** argv) {
+  const bool auxOnly = argc > 1 && !strcmp(argv[1], "aux");   // csak az AUX-N címkék (docs/aux_cimkek_elonezet.png)
   uint8_t sl[3][8], nm[3];
   layoutDefault(sl, nm);
   // példa kevert kiosztás: 1. fül "MAIN": a leggyakoribb funkciók
@@ -252,11 +255,13 @@ int main() {
   nm[0] = 6;   // MAIN
   sl[2][1] = 3; // keret fülre a "középre" is
   nm[2] = 7;   // EXTRA
-  renderLayout(320, 480, sl, nm, 0, 2, false);
-  renderLayout(320, 480, sl, nm, 2, -1, false);
-  renderLayout(320, 480, sl, nm, 0, -1, true);
-  renderPicker(320, 480, 0, 3, 2, 7);
-  renderPicker(320, 480, 1, 9, 2, 6);
+  if (!auxOnly) {
+    renderLayout(320, 480, sl, nm, 0, 2, false);
+    renderLayout(320, 480, sl, nm, 2, -1, false);
+    renderLayout(320, 480, sl, nm, 0, -1, true);
+    renderPicker(320, 480, 0, 3, 2, 7);
+    renderPicker(320, 480, 1, 9, 2, 6);
+  }
   // AUX-N: vetőgép V2 címkék
   const PLabel s1[8] = {{AUXL_CAT_MASTER, 1}, {AUXL_CAT_SEC_AUTO, 0}, {AUXL_CAT_METER1, 1}, {AUXL_CAT_METER2, 0},
                         {AUXL_CAT_RATE_MINUS, 0xFF}, {AUXL_CAT_RATE_PLUS, 0xFF}, {AUXL_CAT_CRANK, 0xFF}, {0, 0}};
@@ -264,5 +269,15 @@ int main() {
                         {AUXL_CAT_ACK, 0xFF}, {AUXL_CAT_RATE_100, 0xFF}, {AUXL_CAT_SPREAD, 1}, {AUXL_CAT_BORDER, 0}};
   renderAuxN(320, 480, s1, 0);
   renderAuxN(320, 480, s2, -1);
+  if (!auxOnly) return 0;
+  // AUX-N: permetező címkék és a hidraulikamodul funkciói
+  const PLabel p1[8] = {{AUXL_CAT_MASTER, 1}, {AUXL_CAT_MANUAL_AUTO, 1}, {AUXL_CAT_SECTION1, 1},
+                        {AUXL_CAT_SECTION1 + 1, 0}, {AUXL_CAT_SEC_L_CLOSE, 0xFF}, {AUXL_CAT_SEC_R_CLOSE, 0xFF},
+                        {AUXL_CAT_EDGE_L, 1}, {AUXL_CAT_SECTION16, 0}};
+  const PLabel p2[8] = {{AUXL_CAT_HYD_LIFT_UP, 0xFF}, {AUXL_CAT_HYD_LIFT_DOWN, 0xFF}, {AUXL_CAT_HYD_FOLD_OPEN, 0xFF},
+                        {AUXL_CAT_HYD_FOLD_CLOSE, 0xFF}, {AUXL_CAT_HYD_TILT_LEFT, 0xFF}, {AUXL_CAT_HYD_TILT_RIGHT, 0xFF},
+                        {AUXL_CAT_HYD_FOLD1_OPEN, 0xFF}, {AUXL_CAT_HYD_DRAWBAR_LEFT, 0xFF}};
+  renderAuxN(320, 480, p1, -1);
+  renderAuxN(320, 480, p2, 2);
   return 0;
 }

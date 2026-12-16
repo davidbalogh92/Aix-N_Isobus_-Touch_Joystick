@@ -32,7 +32,20 @@ ICONS = [  # (C név, fájl)
     ("VG_FOLD", "vetogep/softkey_fold"), ("VG_MARKER", "vetogep/softkey_marker"),
     ("VG_COOLER_REV", "vetogep/softkey_cooler_rev"), ("VG_COOLER_REV_ON", "vetogep/softkey_cooler_rev_on"),
     ("VG_ACK", "vetogep/softkey_ack"),
-]
+    # permetező (Isobus_Esp_Sprayer: assets/svg/softkeys/, assets/svg/hydro/)
+    ("PS_L_CLOSE", "permetezo/softkey_l_close"), ("PS_L_OPEN", "permetezo/softkey_l_open"),
+    ("PS_R_OPEN", "permetezo/softkey_r_open"), ("PS_R_CLOSE", "permetezo/softkey_r_close"),
+    ("PS_SEC_ALL", "permetezo/softkey_sec_all"), ("PS_SEC", "permetezo/softkey_sec_blank"),
+    ("PS_EDGE_L_ON", "permetezo/softkey_edge_l_on"), ("PS_EDGE_L_OFF", "permetezo/softkey_edge_l_off"),
+    ("PS_EDGE_R_ON", "permetezo/softkey_edge_r_on"), ("PS_EDGE_R_OFF", "permetezo/softkey_edge_r_off"),
+    ("PS_NOZ_AUTO", "permetezo/softkey_noz_auto"),
+    ("PS_DROP_PLUS", "permetezo/softkey_drop_plus"), ("PS_DROP_MINUS", "permetezo/softkey_drop_minus"),
+    ("PS_MODE_AUTO", "permetezo/softkey_mode_auto"), ("PS_MODE_MANUAL", "permetezo/softkey_mode_manual"),
+] + [(f"HY_{n.upper()}", f"permetezo/hydro/{n}") for n in (
+    "lift_up", "lift_down", "tilt_left", "tilt_right", "wingl_up", "wingl_down", "wingr_up", "wingr_down",
+    "lock_lock", "lock_unlock", "drawbar_left", "drawbar_right", "aux1_a", "aux1_b", "aux2_a", "aux2_b",
+    "foldn_1_open", "foldn_1_close", "foldn_2_open", "foldn_2_close", "foldn_3_open", "foldn_3_close",
+    "foldn_4_open", "foldn_4_close", "fold_all_open", "fold_all_close")]
 
 
 def rgb565(r, g, b):
