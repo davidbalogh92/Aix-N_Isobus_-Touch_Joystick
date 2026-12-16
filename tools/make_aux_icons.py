@@ -7,12 +7,17 @@ Forrás: assets/aux_icons/<gép>/*.svg - a gépvezérlő repójából változatl
 assets/icons/softkeys/), és ugyanazzal a rajzolóval (tools/svgr.py) renderelve, így a joystick gombján
 pontosan az az ikon látszik, mint a terminálon.
 
+Tárolás: az RLE adat még egyszer DEFLATE-tel tömörítve (nyers, zlib fejléc nélkül, veszteségmentes – a
+joystick src/aux_inflate.h-val bontja ki), mellette a kibontott hossz és a CRC32 (a natív teszt ezzel
+ellenőrzi, hogy bájtra ugyanaz jön ki). Kb. harmadakkora, mint a puszta RLE.
+
 RLE formátum (soronként folytonos, bal felülről):
   b & 0x80:  átlátszó futam, hossz = (b & 0x7F) + 1
   különben:  hossz = b + 1, utána alfa (0..255) és RGB565 (little endian) - azonos képpontok futama
 """
 import pathlib
 import sys
+import zlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
@@ -84,19 +89,27 @@ def main():
            "#pragma once", "#include <stdint.h>", "", f"#define AUX_BMP_SIZE {SIZE}", "",
            "enum AuxBmp : uint8_t {"]
     out += [f"  {n}," for n, _ in ICONS] + ["  AUX_BMP_COUNT,", "  AUX_BMP_NONE = 0xFF", "};", ""]
-    total = 0
+    total = raw_total = rle_max = 0
+    meta = []
     for name, f in ICONS:
-        data = encode(render(ROOT / "assets" / "aux_icons" / f"{f}.svg", SIZE).convert("RGBA"))
+        rle = encode(render(ROOT / "assets" / "aux_icons" / f"{f}.svg", SIZE).convert("RGBA"))
+        co = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
+        data = co.compress(rle) + co.flush()
+        meta.append((name, len(rle), zlib.crc32(rle)))
+        raw_total += len(rle)
+        rle_max = max(rle_max, len(rle))
         total += len(data)
         out.append(f"static const uint8_t AUXBMP_{name}[{len(data)}] = {{")
         for k in range(0, len(data), 24):
             out.append("  " + ", ".join(f"0x{b:02X}" for b in data[k:k + 24]) + ",")
         out.append("};")
-    out += ["", "struct AuxBmpData { const uint8_t* rle; uint16_t len; };",
+    out += ["", f"#define AUX_RLE_MAX {rle_max}   // a leghosszabb kibontott RLE (a kibontó puffer mérete)", "",
+            "// z: DEFLATE (nyers), zlen: hossza; rlen: a kibontott RLE hossza, crc: annak CRC32-je (teszthez)",
+            "struct AuxBmpData { const uint8_t* z; uint16_t zlen; uint16_t rlen; uint32_t crc; };",
             "static const AuxBmpData AUX_BMPS[AUX_BMP_COUNT] = {"]
-    out += [f"  {{AUXBMP_{n}, sizeof(AUXBMP_{n})}}," for n, _ in ICONS] + ["};", ""]
+    out += [f"  {{AUXBMP_{n}, sizeof(AUXBMP_{n}), {rl}, 0x{crc:08X}u}}," for n, rl, crc in meta] + ["};", ""]
     OUT.write_text("\n".join(out), encoding="utf-8")
-    print(f"{OUT.relative_to(ROOT)}: {len(ICONS)} ikon, {total} bájt ({SIZE}x{SIZE})")
+    print(f"{OUT.relative_to(ROOT)}: {len(ICONS)} ikon, {total} bájt (RLE: {raw_total}, {SIZE}x{SIZE})")
 
 
 if __name__ == "__main__":

@@ -276,6 +276,14 @@ static void test_auxn_pool() {
 // AUX-N címke protokoll + katalógus (aux_label_protocol.h, aux_catalog.h)
 #include "aux_catalog.h"
 #include "aux_bitmap.h"
+static uint32_t crc32(const uint8_t* p, uint32_t n) {
+  uint32_t c = 0xFFFFFFFFu;
+  for (uint32_t i = 0; i < n; i++) {
+    c ^= p[i];
+    for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
+  }
+  return ~c;
+}
 static void test_aux_labels() {
   auxl_label_t a{AUXL_MSG_LABEL, 0x91, 203, AUXL_CAT_METER2, AUXL_FLAG_TOGGLE, AUXL_STATE_ON}, b{};
   uint8_t f[8];
@@ -322,6 +330,38 @@ static void test_aux_labels() {
     CHECK(ink > 200);
   }
   CHECK(!auxBmpDecode(AUX_BMP_NONE, buf, 0));
+  // DEFLATE: minden ikon bájtra ugyanazt az RLE-t adja vissza, mint tömörítés előtt (CRC32 a generátorból)
+  static uint8_t rle[AUX_RLE_MAX];
+  for (uint8_t i = 0; i < AUX_BMP_COUNT; i++) {
+    int32_t n = auxBmpInflate(i, rle, sizeof(rle));
+    CHECK(n == (int32_t)AUX_BMPS[i].rlen && crc32(rle, (uint32_t)n) == AUX_BMPS[i].crc);
+    CHECK(AUX_BMPS[i].zlen < AUX_BMPS[i].rlen);   // tényleg kisebb
+  }
+  CHECK(auxBmpInflate(0, rle, AUX_BMPS[0].rlen - 1) < 0);   // kicsi puffer: nem ír túl
+  // sérült adat: hibát ad, nem fagy le, nem ír túl
+  {
+    static uint8_t bad[AUX_RLE_MAX];
+    const AuxBmpData& b = AUX_BMPS[0];
+    for (uint32_t k = 0; k < b.zlen; k++) bad[k] = b.z[k];
+    for (uint32_t k = 0; k < b.zlen; k += 7) {
+      uint8_t save = bad[k];
+      bad[k] ^= 0x5A;
+      int32_t n = auxinf::inflate(bad, b.zlen, rle, b.rlen);
+      CHECK(n <= (int32_t)b.rlen);
+      bad[k] = save;
+    }
+    CHECK(auxinf::inflate(b.z, b.zlen / 2, rle, b.rlen) < 0);   // csonka
+  }
+  // tárolt és fix Huffman blokk (zlib kimenet)
+  {
+    const uint8_t st[] = {0x01, 0x0E, 0x00, 0xF1, 0xFF, 0x41, 0x55, 0x58, 0x2D, 0x4E, 0x20, 0x6A, 0x6F, 0x79, 0x73, 0x74,
+                          0x69, 0x63, 0x6B};
+    uint8_t o[64];
+    CHECK(auxinf::inflate(st, sizeof(st), o, sizeof(o)) == 14 && !memcmp(o, "AUX-N joystick", 14));
+    const uint8_t fx[] = {0x4B, 0x4C, 0x4A, 0x4E, 0x44, 0x45, 0x0A, 0x19, 0xA9, 0x39, 0x39, 0xF9, 0x10, 0x12, 0x00};
+    CHECK(auxinf::inflate(fx, sizeof(fx), o, sizeof(o)) == 30 && !memcmp(o, "abcabcabcabcabcabc hello hello", 30));
+    CHECK(auxinf::inflate(fx, sizeof(fx), o, 29) < 0);
+  }
   for (uint16_t c : cats) {   // a katalógus csak létező ikonra mutat
     const AuxCatEntry* e = auxCatalog(c);
     CHECK((e->bmpOff == AUX_BMP_NONE || e->bmpOff < AUX_BMP_COUNT) && (e->bmpOn == AUX_BMP_NONE || e->bmpOn < AUX_BMP_COUNT));
