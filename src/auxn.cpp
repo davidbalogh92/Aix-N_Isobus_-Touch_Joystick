@@ -135,6 +135,18 @@ static void onLabelFrame(uint32_t id, const uint8_t* d, uint8_t len) {
     if (l.valid && l.src == src) { l = AuxnLabel(); s_labelVer++; }
     return;
   }
+  // Két gép ugyanarra a gombra: az első marad, amíg az nem töröl vagy le nem jár (nem villog felváltva).
+  // (A terminál engedi, hogy egy gomb két gép funkcióját is vezérelje; régi gép-firmware a már átrendelt
+  // gombot is küldhette.) A gép a saját sorát CLEAR-rel adja fel, ekkor a másik átveheti.
+  if (l.valid && l.src != src && millis() - l.lastMs < AUXL_EXPIRE_MS) {
+    static uint32_t lastLog = 0;
+    if (millis() - lastLog > 5000) {
+      lastLog = millis();
+      Serial.printf("[AUX-N] B%u: ütközés - a 0x%02X és a 0x%02X gép is címkét küld, a 0x%02X marad\n",
+                    m.input_obj - AUXN_AUX_BASE + 1, l.src, src, l.src);
+    }
+    return;
+  }
   bool changed = !l.valid || l.cat != m.catalog || l.flags != m.flags || l.state != m.state || l.src != src;
   l.valid = true;
   l.cat = m.catalog;
