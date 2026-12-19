@@ -105,6 +105,12 @@ static KeyRect s_pickRects[12];
 static KeyRect s_pickBtn[2];           // Üres, Mégse
 static inline bool isMuller() { return g_set.mode == MODE_MULLER; }
 
+// busz zár (a busTask és a UI busz-hívásai között, lásd busTask)
+static SemaphoreHandle_t s_busMx = nullptr;
+struct BusLock {
+  BusLock() { if (s_busMx) xSemaphoreTakeRecursive(s_busMx, portMAX_DELAY); }
+  ~BusLock() { if (s_busMx) xSemaphoreGiveRecursive(s_busMx); }
+};
 static esp_reset_reason_t s_resetReason = ESP_RST_UNKNOWN;   // az előző újraindulás oka
 // RTC memóriában túléli a nem-táp újraindulást: be van állítva, amíg a WiFi frissítés képernyő fut.
 // Ha induláskor be van állítva, a WiFi képernyő közben állt le a lap (összeomlás / tápesés / watchdog).
@@ -250,7 +256,8 @@ static void drawAuxTile(const KeyRect& k, uint8_t i, bool on, const AuxnLabel& l
 
 static void drawAuxKey(uint8_t i, bool on) {
   const KeyRect& k = s_keys[i];
-  const AuxnLabel& lb = auxnLabel(i);
+  AuxnLabel lb;
+  { BusLock bl; lb = auxnLabel(i); }   // másolat zár alatt (a busz taszk közben írhatja)
   if (lb.valid) {          // a gép megmondta, mi van a gombon: ikon + név (aux_label_protocol.h)
     drawAuxTile(k, i, on, lb);
     return;
@@ -672,6 +679,45 @@ static void splash() {
 }
 
 // =============================================================
+//  Busz taszk: CAN fogadás, AUX-N (AgIsoStack) és Müller küldő - külön taszkban, 2 ms-onként
+// =============================================================
+// Korábban a loop() hívta: egy hosszabb képernyő-rajzolás (8 gomb ikonnal, ~100-300 ms) alatt a joystick nem
+// küldte a 100 ms-os AUX bemenet életjelet. A gépek 300 ms kimaradás után "eltűntnek" veszik a joystickot és
+// törlik az aktív hozzárendelést (AgIsoStack: mark_auxiliary_input_device_unavailable) - ez tüntette el
+// véletlenszerűen a gombokat. Most a busz a rajzolástól függetlenül, egyenletesen fut.
+// Szálbiztonság: minden busz-hívás (AgIsoStack, Müller küldő, can_monitor) a s_busMx zár alatt megy.
+// (s_busMx / BusLock: a fájl elején)
+static volatile uint32_t s_busMaxGapMs = 0;   // a busz taszk két futása közti leghosszabb idő (diagnosztika)
+
+static void busTask(void*) {
+  uint32_t last = millis(), lastLog = millis();
+  for (;;) {
+    {
+      BusLock l;
+      canLoop();
+      auxnUpdate();
+      s_muller.update(millis());
+    }
+    uint32_t now = millis();
+    if (now - last > s_busMaxGapMs) s_busMaxGapMs = now - last;
+    last = now;
+    if (now - lastLog > 10000) {
+      lastLog = now;
+      if (s_busMaxGapMs > 40) Serial.printf("[BUSZ] leghosszabb kimaradás az utolsó 10 s-ban: %lu ms\n",
+                                            (unsigned long)s_busMaxGapMs);
+      s_busMaxGapMs = 0;
+    }
+    vTaskDelay(pdMS_TO_TICKS(2));
+  }
+}
+
+static void busTaskStart() {
+  s_busMx = xSemaphoreCreateRecursiveMutex();
+  // 0. mag (a loop() az 1. magon fut), a WiFi alatti prioritás
+  xTaskCreatePinnedToCore(busTask, "bus", 12288, nullptr, 5, nullptr, 0);
+}
+
+// =============================================================
 //  Logika
 // =============================================================
 // Az aktív gomb váltása. Müller módban k = B1..B8 indexe (0..7); a küldést is itt kezeljük,
@@ -683,7 +729,7 @@ static void setActiveKey(int8_t k) {
   uint32_t now = millis();
   if (old >= 0) {
     if (isMuller()) {
-      s_muller.release(now);
+      { BusLock bl; s_muller.release(now); }
       Serial.printf("[ME] B%d FEL\n", old + 1);
     } else {
       g_keyDown[old] = false;
@@ -695,7 +741,8 @@ static void setActiveKey(int8_t k) {
     if (isMuller()) {
       uint8_t code = g_set.mSlots[g_set.mullerLayer][k];
       uint8_t in = slotInput(code);
-      bool sent = s_muller.press(in, now);
+      bool sent;
+      { BusLock bl; sent = s_muller.press(in, now); }
       Serial.printf("[ME] fül %u (%s) B%d -> gombszám %u (%s)%s\n", g_set.mullerLayer + 1,
                     tabName(g_set.mTabNames[g_set.mullerLayer], false), k + 1, in, slotLabel(code, false),
                     sent ? "" : "  -> NINCS ELKÜLDVE (nincs cím)");
@@ -706,7 +753,7 @@ static void setActiveKey(int8_t k) {
     if (s_screen == Screen::Main) drawKey(k, true);
     fbBeep(2400, 25);
   }
-  if (!isMuller()) auxnSetKey(k);       // AUX-N: 1 lenyomva / 2 tartva / 0 felengedve a VT-nek
+  if (!isMuller()) { BusLock bl; auxnSetKey(k); }   // AUX-N: 1 lenyomva / 2 tartva / 0 felengedve a VT-nek
   fbKeyActive(k >= 0);
 }
 
@@ -722,6 +769,7 @@ static void setMullerLayer(uint8_t layer) {
 }
 
 static void applyMode() {
+  BusLock bl;
   if (isMuller()) {
     if (s_muller.state() == MullerAuxOSender::State::Off) {
       s_muller.begin(MullerAuxOSender::DEFAULT_IDENTITY, MullerAuxOSender::DEFAULT_ADDRESS, millis());
@@ -753,10 +801,7 @@ static void showCanInfo() {
 
   uint32_t last = 0;
   while (true) {
-    canLoop();
-    auxnUpdate();
     fbLoop();
-    s_muller.update(millis());
     if (lcd.getTouch(&x, &y) || digitalRead(PIN_BOOT) == LOW) break;
     uint32_t now = millis();
     if (now - last < 300) { delay(5); continue; }
@@ -866,10 +911,7 @@ static void showLightSensor() {
 
   while (true) {
     uint32_t now = millis();
-    canLoop();
-    auxnUpdate();
     fbLoop();
-    s_muller.update(now);
     if (digitalRead(PIN_BOOT) == LOW) break;
 
     if (now - lastTouch >= TOUCH_SAMPLE_MS) {
@@ -953,7 +995,7 @@ static void showOta() {
   while (lcd.getTouch(&tx, &ty)) delay(10);
   setActiveKey(-1);
   bool mullerWas = (s_muller.state() != MullerAuxOSender::State::Off);
-  s_muller.stop(millis());              // frissítés alatt nincs Müller küldés
+  { BusLock bl; s_muller.stop(millis()); }   // frissítés alatt nincs Müller küldés
   // háttérvilágítás lejjebb: kevesebb áram a WiFi adás mellett (a tápfesz esés ellen)
   const uint8_t briWas = lcd.getBrightness();
   lcd.setBrightness(briWas > 70 ? 70 : briWas);
@@ -1039,8 +1081,6 @@ static void showOta() {
   while (!exitReq) {
     uint32_t now = millis();
     otaLoop();
-    canLoop();
-    auxnUpdate();
     fbLoop();
     // Kilépés / váltás CSAK szándékos, 1 mp-es tartásra: a WiFi adás (pl. amikor a telefon csatlakozik)
     // zavarja a rezisztív érintőt és a BOOT láb jelét, egy rövid "fantom" érintés eddig kiléptetett.
@@ -1140,7 +1180,7 @@ static void showOta() {
     drawCentered(tr("Touch: continue", "Érintés: tovább"), SW() / 2, SH() / 2 + 16, font_hu13, C_DIM, C_BAR);
     while (lcd.getTouch(&tx, &ty)) delay(10);
     uint32_t t0 = millis();
-    while (millis() - t0 < 15000 && !lcd.getTouch(&tx, &ty)) { canLoop(); auxnUpdate(); delay(10); }
+    while (millis() - t0 < 15000 && !lcd.getTouch(&tx, &ty)) { delay(10); }
   }
   s_otaMarker = 0;
   lcd.setBrightness(briWas);
@@ -1485,6 +1525,7 @@ void setup() {
   s_muller.send = [](uint32_t id, const uint8_t* d, uint8_t len) { return canSend(id, d, len); };
   applyMode();
   if (!isMuller()) auxnBegin();          // AUX-N: címfoglalás, VT bejelentkezés, pool feltöltés
+  busTaskStart();                        // innentől a busz külön taszkban fut
   if (s_otaCrashed) {
     // a WiFi frissítés közben állt le: az ok kiírása (érintésig, max. 20 mp)
     lcd.fillScreen(C_BG);
@@ -1496,7 +1537,7 @@ void setup() {
     drawCentered(tr("Touch: continue", "Érintés: tovább"), SW() / 2, SH() / 2 + 40, font_hu13, C_DIM, C_BG);
     int32_t tx, ty;
     uint32_t t0 = millis();
-    while (millis() - t0 < 20000 && !lcd.getTouch(&tx, &ty)) { canLoop(); auxnUpdate(); delay(10); }
+    while (millis() - t0 < 20000 && !lcd.getTouch(&tx, &ty)) { delay(10); }
     while (lcd.getTouch(&tx, &ty)) delay(10);
   }
   enterScreen(Screen::Main);
@@ -1505,13 +1546,8 @@ void setup() {
 void loop() {
   uint32_t now = millis();
 
-  canLoop();
-
-  auxnUpdate();
   fbLoop();
-
-  // Müller küldő: tartás-ismétlés (200 ms) és életjel. Itt, a loop elején, nem blokkolva.
-  s_muller.update(now);
+  // A CAN / AUX-N / Müller küldés a saját taszkjában fut (busTask), a rajzolás nem akasztja meg.
   if (s_activeKey >= 0 && canStats().state == CanState::BusOff) {
     Serial.println("[CAN] bus-off -> elengedés");
     setActiveKey(-1);
